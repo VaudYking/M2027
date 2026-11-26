@@ -1833,12 +1833,22 @@ function calcSectionProgress(section) {
   var base = Math.round(done / section.subtopics.length * 100);
   return section.completed ? 100 : base;
 }
+// Angielski: postęp liczy się z zaznaczonych (ukończonych) zestawów w zakładce Słowa — zakładka Tematy nie jest brana pod uwagę.
+function progressUnits(subject) {
+  if (subject && subject.id === 'english' && subject.engData && Array.isArray(subject.engData.words) && subject.engData.words.length) {
+    return subject.engData.words.map(function (s) {
+      return { id: s.id, name: s.name, completed: !!s.completed, subtopics: [], links: [], desc: '' };
+    });
+  }
+  return (subject && subject.sections) || [];
+}
 function calcSubjectProgress(subject) {
-  if (!subject.sections.length) return 0;
-  var total = subject.sections.reduce(function (acc, s) {
+  var units = progressUnits(subject);
+  if (!units.length) return 0;
+  var total = units.reduce(function (acc, s) {
     return acc + calcSectionProgress(s);
   }, 0);
-  return Math.round(total / subject.sections.length);
+  return Math.round(total / units.length);
 }
 function calcOverallProgress(subjects) {
   var vals = Object.values(subjects).map(function (s) {
@@ -1853,12 +1863,13 @@ function getXPForLevel(level) {
 }
 function calcLevelFromProgress(subject) {
   // Level scales with completed sections and overall progress
-  var totalSections = subject.sections.length;
+  var units = progressUnits(subject);
+  var totalSections = units.length;
   if (totalSections === 0) return {
     level: 1,
     xp: 0
   };
-  var completedSections = subject.sections.filter(function (s) {
+  var completedSections = units.filter(function (s) {
     return s.completed;
   }).length;
   var progress = calcSubjectProgress(subject);
@@ -9416,7 +9427,7 @@ var EnglishView = function EnglishView(_ref25) {
       color: 'var(--muted)',
       fontSize: 13
     }
-  }, subject.sections.length, " dzia\u0142\xF3w \xB7 ", subject.sections.filter(function (s) {
+  }, progressUnits(subject).length, " dzia\u0142\xF3w \xB7 ", progressUnits(subject).filter(function (s) {
     return s.completed;
   }).length, " uko\u0144czonych")), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -11445,7 +11456,7 @@ var SubjectView = function SubjectView(_ref26) {
       color: 'var(--muted)',
       fontSize: 13
     }
-  }, subject.sections.length, " dzia\u0142\xF3w \xB7 ", subject.sections.filter(function (s) {
+  }, progressUnits(subject).length, " dzia\u0142\xF3w \xB7 ", progressUnits(subject).filter(function (s) {
     return s.completed;
   }).length, " uko\u0144czonych")), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -11797,7 +11808,7 @@ var Dashboard = function Dashboard(_ref28) {
     return Math.ceil((matura - now) / (1000 * 60 * 60 * 24));
   };
   var weakSections = subList.flatMap(function (sub) {
-    return sub.sections.map(function (s) {
+    return progressUnits(sub).map(function (s) {
       return _objectSpread(_objectSpread({}, s), {}, {
         subjectName: sub.name,
         subjectColor: sub.color,
