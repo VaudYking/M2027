@@ -10251,7 +10251,7 @@ var INITIAL_USTNA = [];
 // ─── POLISH VIEW ──────────────────────────────────────────────────────────────
 var PolishView = function PolishView(_ref_pol) {
   var subject = _ref_pol.subject, onUpdate = _ref_pol.onUpdate;
-  var _pt = useState('dzialy'), polTab = _pt[0], setPolTab = _pt[1];
+  var _pt = useState('lektury'), polTab = _pt[0], setPolTab = _pt[1];
   var polData = subject.polData || {};
   var latestSubj = React.useRef(subject); latestSubj.current = subject;
 
@@ -10271,7 +10271,7 @@ var PolishView = function PolishView(_ref_pol) {
   function updRozprawka(fn){ var pd=curPD(); savePolData(Object.assign({},pd,{rozprawka:fn(pd.rozprawka||INITIAL_ROZPRAWKA)})); }
   function updUstna(fn){ var pd=curPD(); savePolData(Object.assign({},pd,{ustna:fn(pd.ustna||INITIAL_USTNA)})); }
 
-  var TABS=[{id:'dzialy',l:'Działy',e:'📚'},{id:'lektury',l:'Lektury',e:'📖'},{id:'motywy',l:'Motywy',e:'🎭'},{id:'zadania',l:'Zadania',e:'✏️'},{id:'rozprawka',l:'Rozprawka',e:'📝'},{id:'ustna',l:'Ustna',e:'🎤'},{id:'sheets',l:'Arkusze',e:'📄'}];
+  var TABS=[{id:'lektury',l:'Lektury',e:'📖'},{id:'dzialy',l:'Działy',e:'📚'},{id:'motywy',l:'Motywy',e:'🎭'},{id:'zadania',l:'Zadania',e:'✏️'},{id:'rozprawka',l:'Rozprawka',e:'📝'},{id:'ustna',l:'Ustna',e:'🎤'},{id:'sheets',l:'Arkusze',e:'📄'}];
 
   return React.createElement('div',{className:'fade-in'},
     React.createElement('div',{style:{display:'flex',gap:0,marginBottom:20,borderBottom:'1px solid var(--border)',overflowX:'auto'}},
@@ -11948,7 +11948,7 @@ var Dashboard = function Dashboard(_ref28) {
       fontWeight: 700,
       color: 'var(--pol)'
     }
-  }, tracker.todayMinutes), /*#__PURE__*/React.createElement("div", {
+  }, Math.round(todaySecondsTotal(tracker) / 60)), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 11,
       color: 'var(--muted)',
@@ -12262,7 +12262,261 @@ function getWeekLabel() {
   };
   return "".concat(fmt(mon), " \u2013 ").concat(fmt(sun));
 }
-var TrackerView = function TrackerView(_ref30) {
+// ─── NOWY TRACKER: czas w zakładkach + wyniki z dzienników + mapa aktywności ───
+var TRK_GROUPS = [
+  { id: 'math', label: 'Matematyka', color: '#ef4444', views: ['math'] },
+  { id: 'polish', label: 'Polski', color: '#a855f7', views: ['polish'] },
+  { id: 'english', label: 'Angielski', color: '#3b82f6', views: ['english'] },
+  { id: 'planer', label: 'Planer (dziennik, check, god)', color: '#f59e0b', views: ['diary', 'check', 'god'] },
+  { id: 'inne', label: 'Inne', color: '#6b7280', views: ['dashboard', 'tracker', 'chat', 'lock'] }
+];
+function trkDayKey(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function trkDaySecs(log, key) {
+  var d = (log || {})[key] || {}, out = { total: 0 };
+  TRK_GROUPS.forEach(function (g) { var s = 0; g.views.forEach(function (v) { s += d[v] || 0; }); out[g.id] = s; out.total += s; });
+  out.study = out.math + out.polish + out.english;
+  return out;
+}
+function todaySecondsTotal(tracker) {
+  var d = ((tracker || {}).timeLog || {})[getTodayKey()] || {}, t = 0;
+  Object.keys(d).forEach(function (k) { t += d[k] || 0; });
+  return t;
+}
+function trkFmt(sec) { var m = Math.round(sec / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }
+function trkMondayOf(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); var day = x.getDay(); x.setDate(x.getDate() + (day === 0 ? -6 : 1 - day)); return x; }
+function trkLocal(key) { try { var s = localStorage.getItem(key); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+function trkScore(data, day, allowed) {
+  var sc = data && data[day] && data[day].scores;
+  if (!sc) return null;
+  var sum = 0, cnt = 0, per = {};
+  Object.keys(sc).forEach(function (k) {
+    if (allowed && allowed.indexOf(k) === -1) return;
+    var v = parseInt(sc[k]); if (isNaN(v)) return;
+    v = Math.min(10, Math.max(0, v)); sum += v; cnt++; per[k] = v;
+  });
+  return cnt ? { sum: sum, cnt: cnt, avg: sum / cnt, per: per } : null;
+}
+var TRK_DAYS_SHORT = ['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Nd'];
+
+var TrackerView = function TrackerView(props) {
+  var h = React.createElement, tracker = props.tracker, onUpdate = props.onUpdate, workerRef = props.workerRef;
+  var tl = tracker.timeLog || {};
+  var s1 = React.useState(7), period = s1[0], setPeriod = s1[1];
+  var s2 = React.useState(0), weekOff = s2[0], setWeekOff = s2[1];
+  var s3 = React.useState({ d1: {}, d2: {}, cats: [], thresh: 60, loaded: false }), diary = s3[0], setDiary = s3[1];
+  var s4 = React.useState('d1'), catSet = s4[0], setCatSet = s4[1];
+
+  function loadDiary() {
+    Promise.all([
+      supabase.from('diary_entries').select('id,data'),
+      supabase.from('diary2_entries').select('id,data'),
+      supabase.from('diary2_cats').select('id,data')
+    ]).then(function (r) {
+      var m1 = {}, m2 = {}, cats = [], th = 60;
+      (r[0].data || []).forEach(function (x) { m1[x.id] = x.data; });
+      (r[1].data || []).forEach(function (x) { m2[x.id] = x.data; });
+      (r[2].data || []).forEach(function (x) {
+        if (x.id === 'global' && Array.isArray(x.data)) cats = x.data;
+        if (x.id === 'global_settings' && x.data && x.data.thresholdPct) th = x.data.thresholdPct;
+      });
+      setDiary({ d1: m1, d2: m2, cats: cats.length ? cats : loadDiary2Cats(), thresh: th, loaded: true });
+    }).catch(function () {
+      setDiary({ d1: {}, d2: {}, cats: loadDiary2Cats(), thresh: 60, loaded: true });
+    });
+  }
+  React.useEffect(loadDiary, []);
+
+  var allowed = diary.cats.length ? diary.cats.map(function (c) { return c.id; }) : null;
+  var d2Pass = diary.cats.length ? Math.round(diary.cats.length * 10 * diary.thresh / 100) : null;
+  function dayInfo(date) {
+    var wk = getDiaryKey(trkMondayOf(date)), dn = DIARY_DAYS_FULL[(date.getDay() + 6) % 7];
+    var d1 = diary.d1[wk] || trkLocal(wk), d2 = diary.d2[wk] || trkLocal(getDiary2DataKey(wk));
+    var a = trkScore(d1, dn, null), b = trkScore(d2, dn, allowed);
+    return { date: date, key: trkDayKey(date), secs: trkDaySecs(tl, trkDayKey(date)), s1: a, s2: b,
+      p1: a ? a.sum >= DIARY_PASS : null, p2: b ? (d2Pass != null ? b.sum >= d2Pass : b.avg >= 6) : null };
+  }
+  var all = React.useMemo(function () {
+    var out = [], now = new Date(); now.setHours(0, 0, 0, 0);
+    for (var i = 89; i >= 0; i--) { var d = new Date(now); d.setDate(now.getDate() - i); out.push(dayInfo(d)); }
+    return out;
+  }, [diary, tracker.timeLog]);
+  var per = all.slice(-period);
+
+  // ── karty zbiorcze ──
+  var todayInfo = all[all.length - 1];
+  var weekNow = []; var mon = getWeekStart(0);
+  for (var i = 0; i < 7; i++) { var dd = new Date(mon); dd.setDate(mon.getDate() + i); weekNow.push(trkDaySecs(tl, trkDayKey(dd))); }
+  var weekPrev = []; var monP = getWeekStart(-1);
+  for (var j = 0; j < 7; j++) { var dp = new Date(monP); dp.setDate(monP.getDate() + j); weekPrev.push(trkDaySecs(tl, trkDayKey(dp))); }
+  function sumArr(a, k) { return a.reduce(function (s, x) { return s + x[k]; }, 0); }
+  var wNow = sumArr(weekNow, 'total'), wPrev = sumArr(weekPrev, 'total');
+  var delta = wNow - wPrev;
+  var last30 = all.slice(-30), avg30 = sumArr(last30.map(function (x) { return x.secs; }), 'total') / 30;
+
+  function card(title, kids, extra) { return h('div', { className: 'card', style: Object.assign({ marginBottom: 16 }, extra || {}) }, h('h3', { style: { fontFamily: 'Syne', fontSize: 15, marginBottom: 12 } }, title), kids); }
+  function stat(val, label, color, sub) {
+    return h('div', { className: 'card', style: { textAlign: 'center', padding: 14 } },
+      h('div', { style: { fontFamily: 'JetBrains Mono', fontSize: 22, fontWeight: 700, color: color } }, val),
+      h('div', { style: { fontSize: 11, color: 'var(--muted)', marginTop: 2 } }, label),
+      sub && h('div', { style: { fontSize: 10, marginTop: 3, color: sub.c } }, sub.t));
+  }
+  function chips(opts, val, on) {
+    return h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } }, opts.map(function (o) {
+      var a = val === o[0];
+      return h('button', { key: o[0], onClick: function () { on(o[0]); }, style: { padding: '5px 12px', borderRadius: 8, border: '1px solid ' + (a ? 'var(--eng)' : 'var(--border)'), background: a ? 'rgba(59,130,246,.13)' : 'transparent', color: a ? 'var(--eng)' : 'var(--muted)', cursor: 'pointer', fontSize: 12, fontFamily: 'Outfit,sans-serif' } }, o[1]);
+    }));
+  }
+
+  // ── tydzień ──
+  var wk = []; var wm = getWeekStart(weekOff);
+  for (var k = 0; k < 7; k++) { var wd = new Date(wm); wd.setDate(wm.getDate() + k); wk.push(dayInfo(wd)); }
+  var wkMax = Math.max.apply(null, wk.map(function (x) { return x.secs.total; }).concat([600]));
+  var todayKey = trkDayKey(new Date());
+  var weekLabel = weekOff === 0 ? 'Ten tydzień' : weekOff === -1 ? 'Poprzedni tydzień' : getWeekLabel(weekOff);
+  var weekBars = h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 6 } }, wk.map(function (x, i) {
+    var isT = x.key === todayKey;
+    return h('div', { key: i, style: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, minWidth: 0 } },
+      h('div', { style: { fontSize: 10, color: 'var(--muted)', height: 14 } }, x.secs.total ? Math.round(x.secs.total / 60) + "'" : ''),
+      h('div', { style: { width: '100%', height: 110, display: 'flex', flexDirection: 'column-reverse', background: 'var(--surface2)', borderRadius: 6, overflow: 'hidden' } },
+        TRK_GROUPS.map(function (g) { return x.secs[g.id] ? h('div', { key: g.id, title: g.label + ': ' + trkFmt(x.secs[g.id]), style: { height: (x.secs[g.id] / wkMax * 100) + '%', background: g.color } }) : null; })),
+      h('div', { style: { fontSize: 11, fontWeight: isT ? 700 : 400, color: isT ? 'var(--eng)' : 'var(--text)' } }, TRK_DAYS_SHORT[i]),
+      h('div', { style: { fontSize: 9, color: 'var(--muted)', lineHeight: 1.5, textAlign: 'center' } },
+        h('div', { style: { color: x.s1 ? (x.p1 ? 'var(--green)' : 'var(--math)') : 'var(--muted)' } }, 'D1 ' + (x.s1 ? x.s1.avg.toFixed(1) : '—')),
+        h('div', { style: { color: x.s2 ? (x.p2 ? 'var(--green)' : 'var(--math)') : 'var(--muted)' } }, 'D2 ' + (x.s2 ? x.s2.avg.toFixed(1) : '—'))));
+  }));
+  var legend = h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 10, fontSize: 11, color: 'var(--muted)' } }, TRK_GROUPS.map(function (g) {
+    return h('span', { key: g.id, style: { display: 'flex', alignItems: 'center', gap: 5 } }, h('span', { style: { width: 9, height: 9, borderRadius: 3, background: g.color, display: 'inline-block' } }), g.label);
+  }));
+
+  // ── wykres słupkowy czasu (okres) ──
+  function stackedSvg() {
+    var W = 640, H = 190, pl = 34, pr = 6, pt = 10, pb = 22, n = per.length;
+    var mx = Math.max.apply(null, per.map(function (x) { return x.secs.total / 60; }).concat([30]));
+    mx = Math.ceil(mx / 30) * 30;
+    var bw = (W - pl - pr) / n, els = [];
+    for (var g = 0; g <= 4; g++) {
+      var yy = pt + (H - pt - pb) * (1 - g / 4);
+      els.push(h('line', { key: 'g' + g, x1: pl, x2: W - pr, y1: yy, y2: yy, stroke: 'var(--border)', strokeWidth: 1 }));
+      els.push(h('text', { key: 't' + g, x: pl - 4, y: yy + 3, fill: 'var(--muted)', fontSize: 9, textAnchor: 'end' }, Math.round(mx * g / 4)));
+    }
+    per.forEach(function (x, i) {
+      var y0 = H - pb, bx = pl + i * bw + bw * 0.15, w = bw * 0.7;
+      TRK_GROUPS.forEach(function (gr) {
+        var hh = (x.secs[gr.id] / 60) / mx * (H - pt - pb);
+        if (hh > 0) { y0 -= hh; els.push(h('rect', { key: i + gr.id, x: bx, y: y0, width: w, height: hh, fill: gr.color, rx: 1.5 }, h('title', null, trkDayKey(x.date) + ' · ' + gr.label + ': ' + trkFmt(x.secs[gr.id])))); }
+      });
+      var step = Math.ceil(n / 7);
+      if (i % step === 0 || i === n - 1) els.push(h('text', { key: 'x' + i, x: bx + w / 2, y: H - 6, fill: 'var(--muted)', fontSize: 9, textAnchor: 'middle' }, x.date.getDate() + '.' + (x.date.getMonth() + 1)));
+    });
+    return h('svg', { viewBox: '0 0 ' + W + ' ' + H, style: { width: '100%', height: 'auto', display: 'block' } }, els);
+  }
+  var groupTotals = TRK_GROUPS.map(function (g) { return { g: g, s: per.reduce(function (s, x) { return s + x.secs[g.id]; }, 0) }; });
+  var totalPer = groupTotals.reduce(function (s, x) { return s + x.s; }, 0);
+  var studyPer = per.reduce(function (s, x) { return s + x.secs.study; }, 0);
+  var distBars = h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 } }, groupTotals.map(function (x) {
+    return h('div', { key: x.g.id },
+      h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 3 } }, h('span', null, x.g.label), h('span', { style: { color: 'var(--muted)', fontFamily: 'JetBrains Mono' } }, trkFmt(x.s) + (totalPer ? ' · ' + Math.round(x.s / totalPer * 100) + '%' : ''))),
+      h('div', { style: { height: 6, background: 'var(--surface3)', borderRadius: 3 } }, h('div', { style: { height: 6, width: (totalPer ? x.s / totalPer * 100 : 0) + '%', background: x.g.color, borderRadius: 3 } })));
+  }));
+
+  // ── wykres liniowy wyników ──
+  function lineSvg() {
+    var W = 640, H = 180, pl = 26, pr = 8, pt = 10, pb = 20, n = per.length;
+    function X(i) { return pl + (W - pl - pr) * (n === 1 ? 0.5 : i / (n - 1)); }
+    function Y(v) { return pt + (H - pt - pb) * (1 - v / 10); }
+    var els = [];
+    [0, 2.5, 5, 7.5, 10].forEach(function (g) {
+      els.push(h('line', { key: 'g' + g, x1: pl, x2: W - pr, y1: Y(g), y2: Y(g), stroke: 'var(--border)', strokeWidth: 1 }));
+      els.push(h('text', { key: 't' + g, x: pl - 4, y: Y(g) + 3, fill: 'var(--muted)', fontSize: 9, textAnchor: 'end' }, g));
+    });
+    var ser = [{ k: 's1', c: '#3b82f6' }, { k: 's2', c: '#a855f7' }];
+    ser.forEach(function (sr) {
+      var pts = []; per.forEach(function (x, i) { if (x[sr.k]) pts.push([X(i), Y(x[sr.k].avg), x, i]); });
+      if (pts.length > 1) els.push(h('polyline', { key: 'l' + sr.k, points: pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' '), fill: 'none', stroke: sr.c, strokeWidth: 2, strokeLinejoin: 'round' }));
+      pts.forEach(function (p) { els.push(h('circle', { key: sr.k + p[3], cx: p[0], cy: p[1], r: n > 40 ? 2 : 3.5, fill: sr.c }, h('title', null, trkDayKey(p[2].date) + ' · ' + (sr.k === 's1' ? 'Dziennik 1' : 'Dziennik 2') + ': ' + p[2][sr.k].avg.toFixed(1) + ' (suma ' + p[2][sr.k].sum + ')'))); });
+    });
+    var step = Math.ceil(n / 7);
+    per.forEach(function (x, i) { if (i % step === 0 || i === n - 1) els.push(h('text', { key: 'x' + i, x: X(i), y: H - 5, fill: 'var(--muted)', fontSize: 9, textAnchor: 'middle' }, x.date.getDate() + '.' + (x.date.getMonth() + 1))); });
+    return h('svg', { viewBox: '0 0 ' + W + ' ' + H, style: { width: '100%', height: 'auto', display: 'block' } }, els);
+  }
+  function avgOf(arr) { return arr.length ? arr.reduce(function (s, v) { return s + v; }, 0) / arr.length : null; }
+  var a1 = avgOf(per.filter(function (x) { return x.s1; }).map(function (x) { return x.s1.avg; }));
+  var a2 = avgOf(per.filter(function (x) { return x.s2; }).map(function (x) { return x.s2.avg; }));
+  var ok1 = per.filter(function (x) { return x.p1; }).length, n1 = per.filter(function (x) { return x.s1; }).length;
+  var ok2 = per.filter(function (x) { return x.p2; }).length, n2 = per.filter(function (x) { return x.s2; }).length;
+  var both = per.filter(function (x) { return x.s1 || x.s2; });
+  var best = both.slice().sort(function (a, b) { return ((b.s1 ? b.s1.avg : 0) + (b.s2 ? b.s2.avg : 0)) / ((b.s1 ? 1 : 0) + (b.s2 ? 1 : 0)) - ((a.s1 ? a.s1.avg : 0) + (a.s2 ? a.s2.avg : 0)) / ((a.s1 ? 1 : 0) + (a.s2 ? 1 : 0)); })[0];
+  // wniosek: czy dni z nauką ≥ 60 min mają lepsze oceny
+  var hi = [], lo = [];
+  all.forEach(function (x) { var v = []; if (x.s1) v.push(x.s1.avg); if (x.s2) v.push(x.s2.avg); if (!v.length) return; var m = avgOf(v); (x.secs.study >= 3600 ? hi : lo).push(m); });
+  var insight = (hi.length >= 3 && lo.length >= 3) ? 'Dni z nauką ≥ 1 h (' + hi.length + '): średnia ocena ' + avgOf(hi).toFixed(1) + ' vs ' + avgOf(lo).toFixed(1) + ' w pozostałe dni (' + lo.length + ').' : null;
+
+  // ── kategorie ──
+  var catAgg = {};
+  per.forEach(function (x) {
+    var s = catSet === 'd1' ? x.s1 : x.s2; if (!s) return;
+    Object.keys(s.per).forEach(function (k) { (catAgg[k] = catAgg[k] || []).push(s.per[k]); });
+  });
+  var labelOf = function (k) { if (catSet === 'd1') return k; var c = diary.cats.filter(function (c) { return c.id === k; })[0]; return c ? (c.label || c.id) : k; };
+  var catRows = Object.keys(catAgg).map(function (k) { return { k: k, v: avgOf(catAgg[k]), n: catAgg[k].length }; }).sort(function (a, b) { return a.v - b.v; });
+
+  // ── mapa aktywności ──
+  var WEEKS = 14, hmStart = getWeekStart(0); hmStart.setDate(hmStart.getDate() - (WEEKS - 1) * 7);
+  var cells = [];
+  for (var w = 0; w < WEEKS; w++) for (var d = 0; d < 7; d++) {
+    var cd = new Date(hmStart); cd.setDate(hmStart.getDate() + w * 7 + d);
+    var future = cd > new Date(), sc = trkDaySecs(tl, trkDayKey(cd)), mnt = sc.study / 60;
+    var al = mnt <= 0 ? 0 : mnt < 15 ? .25 : mnt < 45 ? .45 : mnt < 90 ? .7 : 1;
+    cells.push(h('div', { key: w + '_' + d, title: trkDayKey(cd) + ' · nauka: ' + trkFmt(sc.study) + ' · razem w apce: ' + trkFmt(sc.total), style: { aspectRatio: '1', borderRadius: 3, background: future ? 'transparent' : (al ? 'rgba(34,197,94,' + al + ')' : 'var(--surface3)') } }));
+  }
+
+  return h('div', { className: 'fade-in' },
+    h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 } },
+      h('h2', { style: { fontFamily: 'Syne', fontSize: 22 } }, '⏱ Tracker nauki'),
+      h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: loadDiary }, '↻ Odśwież dane')),
+    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(140px,1fr))', gap: 10, marginBottom: 16 } },
+      stat(trkFmt(todayInfo.secs.total), 'W apce dzisiaj', 'var(--eng)', { t: 'w tym nauka: ' + trkFmt(todayInfo.secs.study), c: 'var(--muted)' }),
+      stat(trkFmt(wNow), 'Ten tydzień', 'var(--green)', { t: (delta >= 0 ? '+' : '−') + trkFmt(Math.abs(delta)) + ' vs poprzedni', c: delta >= 0 ? 'var(--green)' : 'var(--math)' }),
+      stat(trkFmt(avg30), 'Średnio / dzień (30 dni)', 'var(--gold)'),
+      stat(tracker.streak + ' 🔥', 'Streak dni', 'var(--math)')),
+    !tracker.timeLog && h('div', { style: { fontSize: 12, color: 'var(--muted)', marginBottom: 14, background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px' } }, 'Apka dopiero zaczyna liczyć czas spędzony w zakładkach. Pierwsze dane pojawią się po minucie pracy w apce (liczy się czas, gdy karta jest aktywna i coś klikasz lub przewijasz).'),
+    card('📅 Aktywność tygodniowa', h('div', null,
+      h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 } },
+        h('button', { className: 'btn btn-ghost', style: { padding: '4px 10px', fontSize: 12 }, onClick: function () { setWeekOff(function (o) { return o - 1; }); } }, '←'),
+        h('span', { style: { fontSize: 12, color: 'var(--muted)' } }, weekLabel + ' · razem ' + trkFmt(wk.reduce(function (s, x) { return s + x.secs.total; }, 0))),
+        h('button', { className: 'btn btn-ghost', style: { padding: '4px 10px', fontSize: 12 }, disabled: weekOff === 0, onClick: function () { setWeekOff(function (o) { return o + 1; }); } }, '→')),
+      weekBars, legend,
+      h('div', { style: { fontSize: 10, color: 'var(--muted)', marginTop: 8 } }, 'D1 / D2 = średnia ocena z kategorii w Dzienniku 1 / 2 (zielone = dzień udany).'))),
+    h('div', { style: { marginBottom: 12 } }, chips([[7, '7 dni'], [30, '30 dni'], [90, '90 dni']], period, setPeriod)),
+    card('📊 Czas w zakładkach — ostatnie ' + period + ' dni', h('div', null, stackedSvg(), h('div', { style: { fontSize: 12, color: 'var(--muted)', margin: '8px 0 0' } }, 'Razem: ' + trkFmt(totalPer) + ' · w tym nauka (mat + pol + ang): ' + trkFmt(studyPer)), distBars)),
+    card('📈 Wyniki z dzienników — średnia ocena dnia (0–10)', h('div', null,
+      !diary.loaded ? h('div', { style: { color: 'var(--muted)', fontSize: 13 } }, '⏳ Wczytywanie…') : (both.length ? lineSvg() : h('div', { style: { color: 'var(--muted)', fontSize: 13, padding: '20px 0', textAlign: 'center' } }, 'Brak wpisów w dziennikach w tym okresie.')),
+      h('div', { style: { display: 'flex', gap: 14, fontSize: 11, color: 'var(--muted)', margin: '8px 0 10px' } },
+        h('span', null, h('span', { style: { color: '#3b82f6' } }, '●'), ' Dziennik 1'), h('span', null, h('span', { style: { color: '#a855f7' } }, '●'), ' Dziennik 2')),
+      h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 8 } },
+        h('div', { style: { background: 'var(--surface2)', borderRadius: 10, padding: '8px 10px', fontSize: 12 } }, h('div', { style: { color: 'var(--muted)', fontSize: 10 } }, 'Średnia D1'), a1 != null ? a1.toFixed(2) : '—', n1 ? h('span', { style: { color: 'var(--muted)', fontSize: 10 } }, '  · udane ' + ok1 + '/' + n1) : null),
+        h('div', { style: { background: 'var(--surface2)', borderRadius: 10, padding: '8px 10px', fontSize: 12 } }, h('div', { style: { color: 'var(--muted)', fontSize: 10 } }, 'Średnia D2'), a2 != null ? a2.toFixed(2) : '—', n2 ? h('span', { style: { color: 'var(--muted)', fontSize: 10 } }, '  · udane ' + ok2 + '/' + n2) : null),
+        best && h('div', { style: { background: 'var(--surface2)', borderRadius: 10, padding: '8px 10px', fontSize: 12 } }, h('div', { style: { color: 'var(--muted)', fontSize: 10 } }, 'Najlepszy dzień'), best.date.getDate() + '.' + (best.date.getMonth() + 1))),
+      insight && h('div', { style: { marginTop: 10, fontSize: 12, color: 'var(--gold)', lineHeight: 1.5 } }, '💡 ' + insight))),
+    card('🧩 Kategorie — średnia ocena (od najsłabszej)', h('div', null,
+      h('div', { style: { marginBottom: 10 } }, chips([['d1', 'Dziennik 1'], ['d2', 'Dziennik 2']], catSet, setCatSet)),
+      catRows.length === 0 ? h('div', { style: { color: 'var(--muted)', fontSize: 13 } }, 'Brak danych w tym okresie.') :
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: 7 } }, catRows.map(function (r) {
+          var col = r.v >= 8 ? 'var(--green)' : r.v >= 5 ? 'var(--gold)' : 'var(--math)';
+          return h('div', { key: r.k, style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 } },
+            h('div', { style: { width: 90, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, labelOf(r.k)),
+            h('div', { style: { flex: 1, height: 8, background: 'var(--surface3)', borderRadius: 4 } }, h('div', { style: { height: 8, width: (r.v * 10) + '%', background: col, borderRadius: 4 } })),
+            h('div', { style: { width: 34, textAlign: 'right', fontFamily: 'JetBrains Mono', color: col } }, r.v.toFixed(1)));
+        })))),
+    card('🟩 Mapa nauki — ostatnie ' + WEEKS + ' tygodni', h('div', null,
+      h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(' + WEEKS + ',1fr)', gridTemplateRows: 'repeat(7,auto)', gridAutoFlow: 'column', gap: 3 } }, cells),
+      h('div', { style: { fontSize: 10, color: 'var(--muted)', marginTop: 8 } }, 'Kolor = minuty nauki (matematyka + polski + angielski) danego dnia. Najedź / przytrzymaj kafelek, aby zobaczyć szczegóły.'))),
+    card('🍅 Pomodoro', h('div', null,
+      h(PomodoroWidget, { onMinutesAdd: function (min) { onUpdate(Object.assign({}, tracker, { todayMinutes: tracker.todayMinutes + min, pomodorosToday: tracker.pomodorosToday + 1 })); }, workerRef: workerRef }),
+      h('div', { style: { marginTop: 12, fontSize: 12, color: 'var(--muted)' } }, 'Ukończone pomodoro dzisiaj: ', h('span', { style: { color: 'var(--math)', fontWeight: 600 } }, tracker.pomodorosToday)))));
+};
+
+var TrackerViewOld = function TrackerViewOld(_ref30) {
   var tracker = _ref30.tracker,
     onUpdate = _ref30.onUpdate,
     workerRef = _ref30.workerRef;
@@ -12513,6 +12767,7 @@ var TrackerView = function TrackerView(_ref30) {
 
 // ─── DIARY VIEW ───────────────────────────────────────────────────────────────
 
+var _diaryDraft = {};
 var DIARY_CATS = ['NER', 'AI', 'PRO', 'MA', 'PO', 'AN', 'ROZ', 'KL', 'PL', 'TR', 'BA', 'BI', 'BR', 'JE', 'LIF'];
 var DIARY_MAX = 120;
 var DIARY_PASS = 70;
@@ -12595,6 +12850,22 @@ var DiaryView = function DiaryView() {
     try { localStorage.setItem(weekKey, JSON.stringify(data)); } catch (e) {}
     // Sync do Supabase
     supabase.from('diary_entries').upsert({ id: weekKey, data: data }).then(function() { notifyDiaryChanged(); });
+  };
+  var handleScoreInput = function (day, cat, raw) {
+    var dk = 'd1|' + weekKey + '|' + day + '|' + cat;
+    if (/^\d{2}$/.test(raw) && raw !== '10') { _diaryDraft[dk] = raw; setWeekData(Object.assign({}, weekData)); return; }
+    delete _diaryDraft[dk];
+    if (/^(\d)\1\1$/.test(raw)) {
+      var dg = parseInt(raw.charAt(0)), sc = {};
+      DIARY_CATS.forEach(function (c) { sc[c] = dg; });
+      save(Object.assign({}, weekData, _defineProperty({}, day, Object.assign({}, weekData[day], { scores: sc }))));
+      return;
+    }
+    setScore(day, cat, raw);
+  };
+  var finishScoreInput = function (day, cat) {
+    var dk = 'd1|' + weekKey + '|' + day + '|' + cat, dr = _diaryDraft[dk];
+    if (dr !== undefined) { delete _diaryDraft[dk]; setScore(day, cat, String(Math.min(10, parseInt(dr) || 0))); }
   };
   var setScore = function setScore(day, cat, val) {
     var v = val === '' ? '' : Math.min(10, Math.max(0, parseInt(val) || 0));
@@ -12792,12 +13063,12 @@ var DiaryView = function DiaryView() {
         type: "number",
         min: "0",
         max: "10",
-        value: val,
+        value: _diaryDraft['d1|' + weekKey + '|' + d + '|' + cat] !== undefined ? _diaryDraft['d1|' + weekKey + '|' + d + '|' + cat] : val,
         "data-cat": ci,
         "data-day": i,
         tabIndex: i * DIARY_CATS.length + ci + 1,
         onChange: function onChange(e) {
-          return setScore(d, cat, e.target.value);
+          return handleScoreInput(d, cat, e.target.value);
         },
         style: {
           width: 44,
@@ -12817,6 +13088,7 @@ var DiaryView = function DiaryView() {
           e.target.style.background = 'var(--surface3)';
         },
         onBlur: function onBlur(e) {
+          finishScoreInput(d, cat);
           e.target.style.borderColor = 'transparent';
           e.target.style.background = 'transparent';
         },
@@ -13263,6 +13535,22 @@ var DiaryView2 = function DiaryView2() {
     save(nd);
   };
 
+  var handleScoreInput2 = function (day, catId, raw) {
+    var dk = 'd2|' + weekKey + '|' + day + '|' + catId;
+    if (/^\d{2}$/.test(raw) && raw !== '10') { _diaryDraft[dk] = raw; setWeekData(Object.assign({}, weekData)); return; }
+    delete _diaryDraft[dk];
+    if (/^(\d)\1\1$/.test(raw)) {
+      var dg = parseInt(raw.charAt(0)), sc = {};
+      cats.forEach(function (c) { sc[c.id] = dg; });
+      save(Object.assign({}, weekData, _defineProperty({}, day, Object.assign({}, weekData[day], { scores: sc }))));
+      return;
+    }
+    setScore(day, catId, raw);
+  };
+  var finishScoreInput2 = function (day, catId) {
+    var dk = 'd2|' + weekKey + '|' + day + '|' + catId, dr = _diaryDraft[dk];
+    if (dr !== undefined) { delete _diaryDraft[dk]; setScore(day, catId, String(Math.min(10, parseInt(dr) || 0))); }
+  };
   var setScore = function(day, catId, val) {
     var v = val === '' ? '' : Math.min(10, Math.max(0, parseInt(val) || 0));
     var nd = Object.assign({}, weekData, _defineProperty({}, day, Object.assign({}, weekData[day], {
@@ -13421,11 +13709,11 @@ var DiaryView2 = function DiaryView2() {
                   var isToday = isCurrentWeek && i === todayIdx;
                   return React.createElement('td', { key:d, style:{padding:'4px', textAlign:'center', borderRight:'1px solid var(--border)', background:isToday?'rgba(59,130,246,0.06)':undefined} },
                     React.createElement('input', {
-                      type:'number', min:0, max:10, value:val===undefined?'':val,
-                      onChange:function(e){setScore(d,cat.id,e.target.value);},
+                      type:'number', min:0, max:10, value:(_diaryDraft['d2|'+weekKey+'|'+d+'|'+cat.id]!==undefined?_diaryDraft['d2|'+weekKey+'|'+d+'|'+cat.id]:(val===undefined?'':val)),
+                      onChange:function(e){handleScoreInput2(d,cat.id,e.target.value);},
                       style:{width:'100%', background:'transparent', border:'1px solid transparent', borderRadius:5, color:color, fontSize:13, padding:'3px 2px', textAlign:'center', fontFamily:'JetBrains Mono', fontWeight:700, transition:'all .15s', MozAppearance:'textfield'},
                       onFocus:function(e){e.target.style.borderColor='var(--border)';e.target.style.background='var(--surface3)';},
-                      onBlur:function(e){e.target.style.borderColor='transparent';e.target.style.background='transparent';},
+                      onBlur:function(e){finishScoreInput2(d,cat.id);e.target.style.borderColor='transparent';e.target.style.background='transparent';},
 'data-cat':ci,
 'data-day':i,
 tabIndex: 2000 + i * cats.length + ci,
@@ -15062,6 +15350,46 @@ function App() {
   // Worker żyje przez cały czas działania apki – nie resetuje się przy zmianie zakładki
   var globalWorkerRef = useRef(null);
   useEffect(function () { window.M2027_view = view; window.M2027_goto = setView; window.dispatchEvent(new Event('m2027view')); }, [view]);
+  var viewRef = useRef(view); viewRef.current = view;
+  var accRef = useRef({});
+  var lastActTrk = useRef(Date.now());
+  var flushTime = function () {
+    var acc = accRef.current, keys = Object.keys(acc);
+    if (!keys.length) return;
+    accRef.current = {};
+    setState(function (prev) {
+      var t = prev.tracker || {}, log = Object.assign({}, t.timeLog || {}), day = getTodayKey(), d = Object.assign({}, log[day] || {});
+      keys.forEach(function (k) { d[k] = (d[k] || 0) + acc[k]; });
+      log[day] = d;
+      var days = Object.keys(log).sort();
+      if (days.length > 400) days.slice(0, days.length - 400).forEach(function (k) { delete log[k]; });
+      return Object.assign({}, prev, { tracker: Object.assign({}, t, { timeLog: log }) });
+    });
+  };
+  useEffect(function () {
+    var evs = ['mousemove', 'keydown', 'touchstart', 'click', 'scroll', 'wheel'];
+    var act = function () { lastActTrk.current = Date.now(); };
+    evs.forEach(function (e) { window.addEventListener(e, act, { passive: true, capture: true }); });
+    var n = 0;
+    var iv = setInterval(function () {
+      if (document.hidden) return;
+      if (Date.now() - lastActTrk.current > 120000) return;
+      var v = viewRef.current;
+      if (window.M2027Lock && window.M2027Lock.viewLocked(v)) return;
+      accRef.current[v] = (accRef.current[v] || 0) + 5;
+      n++; if (n % 12 === 0) flushTime();
+    }, 5000);
+    var vis = function () { if (document.hidden) flushTime(); };
+    document.addEventListener('visibilitychange', vis);
+    window.addEventListener('pagehide', flushTime);
+    return function () {
+      clearInterval(iv);
+      evs.forEach(function (e) { window.removeEventListener(e, act, { capture: true }); });
+      document.removeEventListener('visibilitychange', vis);
+      window.removeEventListener('pagehide', flushTime);
+    };
+  }, []);
+  useEffect(function () { flushTime(); }, [view]);
   useEffect(function () {
     globalWorkerRef.current = createWorker();
     return function () {
