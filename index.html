@@ -1833,8 +1833,13 @@ function calcSectionProgress(section) {
   var base = Math.round(done / section.subtopics.length * 100);
   return section.completed ? 100 : base;
 }
-// Angielski: postęp liczy się z zaznaczonych (ukończonych) zestawów w zakładce Słowa — zakładka Tematy nie jest brana pod uwagę.
+// Angielski: postęp = zaznaczone zestawy w zakładce Słowa. Polski: postęp = opanowane lektury (zakładka Lektury).
+// Zakładki Tematy (ang.) i Działy (pol.) nie wpływają na procenty.
 function progressUnits(subject) {
+  if (subject && subject.id === 'polish') {
+    var lek = (subject.polData && Array.isArray(subject.polData.lektury)) ? subject.polData.lektury : INITIAL_LEKTURY;
+    return lek.map(function (l) { return { id: l.id, name: l.tytul, completed: !!l.done, subtopics: [], links: [], desc: '' }; });
+  }
   if (subject && subject.id === 'english' && subject.engData && Array.isArray(subject.engData.words) && subject.engData.words.length) {
     return subject.engData.words.map(function (s) {
       return { id: s.id, name: s.name, completed: !!s.completed, subtopics: [], links: [], desc: '' };
@@ -9427,7 +9432,7 @@ var EnglishView = function EnglishView(_ref25) {
       color: 'var(--muted)',
       fontSize: 13
     }
-  }, progressUnits(subject).length, " dzia\u0142\xF3w \xB7 ", progressUnits(subject).filter(function (s) {
+  }, progressUnits(subject).length, (subject.id === 'polish' ? " lektur \xB7 " : subject.id === 'english' ? " zestaw\xF3w \xB7 " : " dzia\u0142\xF3w \xB7 "), progressUnits(subject).filter(function (s) {
     return s.completed;
   }).length, " uko\u0144czonych")), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -11456,7 +11461,7 @@ var SubjectView = function SubjectView(_ref26) {
       color: 'var(--muted)',
       fontSize: 13
     }
-  }, progressUnits(subject).length, " dzia\u0142\xF3w \xB7 ", progressUnits(subject).filter(function (s) {
+  }, progressUnits(subject).length, (subject.id === 'polish' ? " lektur \xB7 " : subject.id === 'english' ? " zestaw\xF3w \xB7 " : " dzia\u0142\xF3w \xB7 "), progressUnits(subject).filter(function (s) {
     return s.completed;
   }).length, " uko\u0144czonych")), /*#__PURE__*/React.createElement("div", {
     style: {
@@ -12328,7 +12333,7 @@ var TrackerView = function TrackerView(props) {
   var tl = tracker.timeLog || {};
   var s1 = React.useState(7), period = s1[0], setPeriod = s1[1];
   var s2 = React.useState(0), weekOff = s2[0], setWeekOff = s2[1];
-  var s3 = React.useState({ d1: {}, d2: {}, cats: [], thresh: 60, loaded: false }), diary = s3[0], setDiary = s3[1];
+  var s3 = React.useState({ d1: {}, d2: {}, cats: [], thresh: 60, cats1: loadDiary1Cats(), pass1: loadDiary1Settings().passPts, loaded: false }), diary = s3[0], setDiary = s3[1];
   var s4 = React.useState('d1'), catSet = s4[0], setCatSet = s4[1];
 
   function loadDiary() {
@@ -12337,28 +12342,31 @@ var TrackerView = function TrackerView(props) {
       supabase.from('diary2_entries').select('id,data'),
       supabase.from('diary2_cats').select('id,data')
     ]).then(function (r) {
-      var m1 = {}, m2 = {}, cats = [], th = 60;
+      var m1 = {}, m2 = {}, cats = [], th = 60, cats1 = [], pass1 = null;
       (r[0].data || []).forEach(function (x) { m1[x.id] = x.data; });
       (r[1].data || []).forEach(function (x) { m2[x.id] = x.data; });
       (r[2].data || []).forEach(function (x) {
         if (x.id === 'global' && Array.isArray(x.data)) cats = x.data;
         if (x.id === 'global_settings' && x.data && x.data.thresholdPct) th = x.data.thresholdPct;
+        if (x.id === 'd1_global' && Array.isArray(x.data) && x.data.length) cats1 = x.data;
+        if (x.id === 'd1_settings' && x.data && x.data.passPts) pass1 = x.data.passPts;
       });
-      setDiary({ d1: m1, d2: m2, cats: cats.length ? cats : loadDiary2Cats(), thresh: th, loaded: true });
+      setDiary({ d1: m1, d2: m2, cats: cats.length ? cats : loadDiary2Cats(), thresh: th, cats1: cats1.length ? cats1 : loadDiary1Cats(), pass1: pass1 || loadDiary1Settings().passPts, loaded: true });
     }).catch(function () {
-      setDiary({ d1: {}, d2: {}, cats: loadDiary2Cats(), thresh: 60, loaded: true });
+      setDiary({ d1: {}, d2: {}, cats: loadDiary2Cats(), thresh: 60, cats1: loadDiary1Cats(), pass1: loadDiary1Settings().passPts, loaded: true });
     });
   }
   React.useEffect(loadDiary, []);
 
   var allowed = diary.cats.length ? diary.cats.map(function (c) { return c.id; }) : null;
+  var allowed1 = (diary.cats1 || []).map(function (c) { return c.id; });
   var d2Pass = diary.cats.length ? Math.round(diary.cats.length * 10 * diary.thresh / 100) : null;
   function dayInfo(date) {
     var wk = getDiaryKey(trkMondayOf(date)), dn = DIARY_DAYS_FULL[(date.getDay() + 6) % 7];
     var d1 = diary.d1[wk] || trkLocal(wk), d2 = diary.d2[wk] || trkLocal(getDiary2DataKey(wk));
-    var a = trkScore(d1, dn, null), b = trkScore(d2, dn, allowed);
+    var a = trkScore(d1, dn, allowed1.length ? allowed1 : null), b = trkScore(d2, dn, allowed);
     return { date: date, key: trkDayKey(date), secs: trkDaySecs(tl, trkDayKey(date)), s1: a, s2: b,
-      p1: a ? a.sum >= DIARY_PASS : null, p2: b ? (d2Pass != null ? b.sum >= d2Pass : b.avg >= 6) : null };
+      p1: a ? a.sum >= (diary.pass1 || DIARY_PASS) : null, p2: b ? (d2Pass != null ? b.sum >= d2Pass : b.avg >= 6) : null };
   }
   var all = React.useMemo(function () {
     var out = [], now = new Date(); now.setHours(0, 0, 0, 0);
@@ -12482,7 +12490,7 @@ var TrackerView = function TrackerView(props) {
     var s = catSet === 'd1' ? x.s1 : x.s2; if (!s) return;
     Object.keys(s.per).forEach(function (k) { (catAgg[k] = catAgg[k] || []).push(s.per[k]); });
   });
-  var labelOf = function (k) { if (catSet === 'd1') return k; var c = diary.cats.filter(function (c) { return c.id === k; })[0]; return c ? (c.label || c.id) : k; };
+  var labelOf = function (k) { if (catSet === 'd1') { var c1 = (diary.cats1 || []).filter(function (c) { return c.id === k; })[0]; return c1 ? (c1.label || c1.id) : k; } var c = diary.cats.filter(function (c) { return c.id === k; })[0]; return c ? (c.label || c.id) : k; };
   var catRows = Object.keys(catAgg).map(function (k) { return { k: k, v: avgOf(catAgg[k]), n: catAgg[k].length }; }).sort(function (a, b) { return a.v - b.v; });
 
   // ── mapa aktywności ──
@@ -12793,6 +12801,15 @@ var TrackerViewOld = function TrackerViewOld(_ref30) {
 // ─── DIARY VIEW ───────────────────────────────────────────────────────────────
 
 var _diaryDraft = {};
+var DIARY1_CATS_KEY = 'diary1_cats', DIARY1_SET_KEY = 'diary1_settings';
+function loadDiary1Cats() {
+  try { var s = localStorage.getItem(DIARY1_CATS_KEY); if (s) { var a = JSON.parse(s); if (Array.isArray(a)) return a; } } catch (e) {}
+  return ['NER', 'AI', 'PRO', 'MA', 'PO', 'AN', 'ROZ', 'KL', 'PL', 'TR', 'BA', 'BI', 'BR', 'JE', 'LIF'].map(function (c) { return { id: c, label: c }; });
+}
+function loadDiary1Settings() {
+  try { var s = localStorage.getItem(DIARY1_SET_KEY); if (s) { var o = JSON.parse(s); if (o && o.passPts) return o; } } catch (e) {}
+  return { passPts: 70 };
+}
 var DIARY_CATS = ['NER', 'AI', 'PRO', 'MA', 'PO', 'AN', 'ROZ', 'KL', 'PL', 'TR', 'BA', 'BI', 'BR', 'JE', 'LIF'];
 var DIARY_MAX = 120;
 var DIARY_PASS = 70;
@@ -12843,6 +12860,72 @@ var DiaryView = function DiaryView() {
     setWeekOffset = _React$useState76[1];
   var weekStart = getWeekStart(weekOffset);
   var weekKey = getDiaryKey(weekStart);
+  var _d1c = React.useState(function () { return loadDiary1Cats(); }), cats = _d1c[0], setCatsRaw = _d1c[1];
+  var _d1s = React.useState(function () { return loadDiary1Settings(); }), d1set = _d1s[0], setD1SetRaw = _d1s[1];
+  var _d1e = React.useState(false), editMode = _d1e[0], setEditMode = _d1e[1];
+  var _d1ec = React.useState(null), editingCat = _d1ec[0], setEditingCat = _d1ec[1];
+  var _d1ev = React.useState(''), editVal = _d1ev[0], setEditVal = _d1ev[1];
+  var _d1n = React.useState(''), newCat = _d1n[0], setNewCat = _d1n[1];
+  var _d1p = React.useState(false), showSet = _d1p[0], setShowSet = _d1p[1];
+  var _d1t = React.useState(''), thrInput = _d1t[0], setThrInput = _d1t[1];
+  React.useEffect(function () {
+    supabase.from('diary2_cats').select('id,data').in('id', ['d1_global', 'd1_settings']).then(function (res) {
+      (res.data || []).forEach(function (x) {
+        if (x.id === 'd1_global' && Array.isArray(x.data) && x.data.length) { setCatsRaw(x.data); try { localStorage.setItem(DIARY1_CATS_KEY, JSON.stringify(x.data)); } catch (e) {} }
+        if (x.id === 'd1_settings' && x.data && x.data.passPts) { setD1SetRaw(x.data); try { localStorage.setItem(DIARY1_SET_KEY, JSON.stringify(x.data)); } catch (e) {} }
+      });
+    });
+  }, []);
+  var saveCats = function (next) {
+    setCatsRaw(next);
+    try { localStorage.setItem(DIARY1_CATS_KEY, JSON.stringify(next)); } catch (e) {}
+    supabase.from('diary2_cats').upsert({ id: 'd1_global', data: next }).then(function () {});
+  };
+  var saveD1Settings = function (next) {
+    setD1SetRaw(next);
+    try { localStorage.setItem(DIARY1_SET_KEY, JSON.stringify(next)); } catch (e) {}
+    supabase.from('diary2_cats').upsert({ id: 'd1_settings', data: next }).then(function () {});
+  };
+  var passPts = d1set.passPts || 70, maxPts = cats.length * 10;
+  var addCat = function () {
+    var label = newCat.trim(); if (!label) return;
+    saveCats(cats.concat([{ id: 'c_' + Date.now(), label: label }]));
+    setNewCat('');
+  };
+  var renameCat = function (id, label) {
+    var l = label.trim();
+    if (l) saveCats(cats.map(function (c) { return c.id === id ? { id: c.id, label: l } : c; }));
+    setEditingCat(null);
+  };
+  var removeCat = function (c) {
+    if (window.confirm('Usunąć kategorię "' + (c.label || c.id) + '"? Dotychczasowe oceny zostaną w bazie, ale nie będą już widoczne ani liczone w tym dzienniku.')) saveCats(cats.filter(function (x) { return x.id !== c.id; }));
+  };
+  var h1 = React.createElement;
+  var catLabelCell = function (c) {
+    if (!editMode) return c.label || c.id;
+    if (editingCat === c.id) return h1('div', { style: { display: 'flex', gap: 4, alignItems: 'center' } },
+      h1('input', { type: 'text', value: editVal, autoFocus: true, onChange: function (e) { setEditVal(e.target.value); }, onKeyDown: function (e) { if (e.key === 'Enter') renameCat(c.id, editVal); if (e.key === 'Escape') setEditingCat(null); }, style: { fontSize: 11, padding: '4px 6px', borderRadius: 6, width: 80, fontFamily: 'Outfit', border: '1px solid var(--eng)', background: 'var(--surface3)', color: 'var(--text)', outline: 'none' } }),
+      h1('button', { onClick: function () { renameCat(c.id, editVal); }, style: { background: 'var(--eng)', color: '#fff', border: 'none', borderRadius: 6, padding: '4px 8px', fontSize: 11, cursor: 'pointer' } }, '✓'),
+      h1('button', { onClick: function () { setEditingCat(null); }, style: { background: 'var(--surface3)', color: 'var(--muted)', border: '1px solid var(--border)', borderRadius: 6, padding: '4px 6px', fontSize: 11, cursor: 'pointer' } }, '✕'));
+    return h1('div', { style: { display: 'flex', alignItems: 'center', gap: 2 } },
+      h1('span', { style: { flex: 1, cursor: 'pointer' }, onClick: function () { setEditingCat(c.id); setEditVal(c.label || c.id); } }, c.label || c.id),
+      h1('button', { onClick: function () { setEditingCat(c.id); setEditVal(c.label || c.id); }, title: 'Zmień nazwę', style: { background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 13, padding: 6 } }, '✏️'),
+      h1('button', { onClick: function () { removeCat(c); }, title: 'Usuń', style: { background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 13, padding: 6, color: 'var(--math)' } }, '🗑'));
+  };
+  var editBtns = [
+    h1('button', { key: 'ed', onClick: function () { setEditMode(function (e) { return !e; }); setEditingCat(null); }, title: editMode ? 'Zakończ edycję' : 'Edytuj kategorie', style: { background: editMode ? 'rgba(245,158,11,0.18)' : 'var(--surface2)', border: '1px solid ' + (editMode ? 'rgba(245,158,11,0.5)' : 'var(--border)'), borderRadius: 8, color: editMode ? 'var(--gold)' : 'var(--muted)', cursor: 'pointer', fontSize: 15, padding: '6px 10px', lineHeight: 1, minWidth: 38, minHeight: 34 } }, '✏️'),
+    h1('button', { key: 'st', onClick: function () { setShowSet(function (s) { return !s; }); setThrInput(String(passPts)); }, title: 'Próg dnia udanego', style: { background: showSet ? 'rgba(59,130,246,.15)' : 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--muted)', cursor: 'pointer', fontSize: 12, padding: '6px 10px', minHeight: 34, fontFamily: 'Outfit,sans-serif' } }, '⚙️ Próg')
+  ];
+  var addCatRow = h1('div', null,
+    editMode && h1('div', { style: { marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
+      h1('div', { style: { width: '100%', fontSize: 12, color: 'var(--gold)', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)', borderRadius: 10, padding: '8px 12px' } }, '✏️ Tryb edycji: kliknij nazwę kategorii, aby ją zmienić, 🗑 usuwa kategorię. Ikoną ołówka u góry kończysz edycję.'),
+      h1('input', { type: 'text', value: newCat, placeholder: 'Nazwa nowej kategorii…', onChange: function (e) { setNewCat(e.target.value); }, onKeyDown: function (e) { if (e.key === 'Enter') addCat(); }, style: { maxWidth: 220, fontSize: 13 } }),
+      h1('button', { className: 'btn btn-primary', style: { fontSize: 12, padding: '8px 14px' }, onClick: addCat }, '+ Dodaj kategorię')),
+    showSet && h1('div', { style: { marginTop: 12, background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 10, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', maxWidth: 420 } },
+      h1('span', { style: { fontSize: 12, color: 'var(--muted)' } }, 'Dzień udany od:'),
+      h1('input', { type: 'number', min: 1, max: maxPts || 999, value: thrInput, onChange: function (e) { setThrInput(e.target.value); }, style: { width: 80, fontSize: 13, padding: '4px 8px', textAlign: 'center', fontFamily: 'JetBrains Mono' } }),
+      h1('span', { style: { fontSize: 12, color: 'var(--muted)' } }, 'pkt (max ' + maxPts + ')'),
+      h1('button', { onClick: function () { var v = parseInt(thrInput); if (!isNaN(v) && v > 0) { saveD1Settings({ passPts: v }); setShowSet(false); } }, style: { background: 'var(--eng)', color: '#fff', border: 'none', borderRadius: 7, padding: '5px 14px', fontSize: 12, cursor: 'pointer', fontFamily: 'Outfit,sans-serif', fontWeight: 600 } }, 'Zapisz')));
   var loadWeek = function loadWeek(key) {
     try {
       var s = localStorage.getItem(key);
@@ -12882,7 +12965,7 @@ var DiaryView = function DiaryView() {
     delete _diaryDraft[dk];
     if (/^(\d)\1\1$/.test(raw)) {
       var dg = parseInt(raw.charAt(0)), sc = {};
-      DIARY_CATS.forEach(function (c) { sc[c] = dg; });
+      cats.forEach(function (c) { sc[c.id] = dg; });
       save(Object.assign({}, weekData, _defineProperty({}, day, Object.assign({}, weekData[day], { scores: sc }))));
       return;
     }
@@ -12907,8 +12990,8 @@ var DiaryView = function DiaryView() {
     }))));
   };
   var getDayTotal = function getDayTotal(day) {
-    return DIARY_CATS.reduce(function (s, c) {
-      return s + (parseInt(weekData[day].scores[c]) || 0);
+    return cats.reduce(function (s, c) {
+      return s + (parseInt(weekData[day].scores[c.id]) || 0);
     }, 0);
   };
   var getCatTotal = function getCatTotal(cat) {
@@ -12917,7 +13000,7 @@ var DiaryView = function DiaryView() {
     }, 0);
   };
   var colW = 72;
-  var labelW = 52;
+  var labelW = editMode ? 150 : 52;
   var sumW = 52;
 
   // Indeks dzisiejszego dnia (0=Pon … 6=Nd), tylko dla bieżącego tygodnia
@@ -12955,7 +13038,7 @@ var DiaryView = function DiaryView() {
       gap: 8,
       alignItems: 'center'
     }
-  }, /*#__PURE__*/React.createElement("button", {
+  }, editBtns, /*#__PURE__*/React.createElement("button", {
     className: "btn btn-ghost",
     style: {
       padding: '6px 14px',
@@ -13051,7 +13134,8 @@ var DiaryView = function DiaryView() {
       borderBottom: '1px solid var(--border)',
       minWidth: sumW
     }
-  }, "\u2211"))), /*#__PURE__*/React.createElement("tbody", null, DIARY_CATS.map(function (cat, ci) {
+  }, "\u2211"))), /*#__PURE__*/React.createElement("tbody", null, cats.map(function (catObj, ci) {
+    var cat = catObj.id;
     return /*#__PURE__*/React.createElement("tr", {
       key: cat,
       style: {
@@ -13070,7 +13154,7 @@ var DiaryView = function DiaryView() {
         left: 0,
         background: ci % 2 === 0 ? 'var(--surface)' : 'var(--surface2)'
       }
-    }, cat), DIARY_DAYS_FULL.map(function (d, i) {
+    }, catLabelCell(catObj)), DIARY_DAYS_FULL.map(function (d, i) {
       var val = weekData[d].scores[cat];
       var num = parseInt(val);
       var isEmpty = val === '' || val === undefined;
@@ -13088,10 +13172,10 @@ var DiaryView = function DiaryView() {
         type: "number",
         min: "0",
         max: "10",
-        value: _diaryDraft['d1|' + weekKey + '|' + d + '|' + cat] !== undefined ? _diaryDraft['d1|' + weekKey + '|' + d + '|' + cat] : val,
+        value: _diaryDraft['d1|' + weekKey + '|' + d + '|' + cat] !== undefined ? _diaryDraft['d1|' + weekKey + '|' + d + '|' + cat] : (val === undefined ? '' : val),
         "data-cat": ci,
         "data-day": i,
-        tabIndex: i * DIARY_CATS.length + ci + 1,
+        tabIndex: i * cats.length + ci + 1,
         onChange: function onChange(e) {
           return handleScoreInput(d, cat, e.target.value);
         },
@@ -13156,10 +13240,10 @@ var DiaryView = function DiaryView() {
     }
   }, "PKT"), DIARY_DAYS_FULL.map(function (d, i) {
     var total = getDayTotal(d);
-    var hasAny = DIARY_CATS.some(function (c) {
-      return weekData[d].scores[c] !== '';
+    var hasAny = cats.some(function (c) {
+      return weekData[d].scores[c.id] !== '' && weekData[d].scores[c.id] !== undefined;
     });
-    var pass = total >= DIARY_PASS;
+    var pass = total >= passPts;
     var isToday = isCurrentWeek && i === todayIdx;
     return /*#__PURE__*/React.createElement("td", {
       key: d,
@@ -13224,7 +13308,7 @@ var DiaryView = function DiaryView() {
         color: 'var(--muted)',
         background: isCurrentWeek && i === todayIdx ? 'rgba(59,130,246,0.06)' : undefined
       }
-    }, DIARY_MAX);
+    }, maxPts);
   }), /*#__PURE__*/React.createElement("td", null)), /*#__PURE__*/React.createElement("tr", {
     style: {
       background: 'var(--surface2)',
@@ -13243,10 +13327,10 @@ var DiaryView = function DiaryView() {
     }
   }, "+/\u2013"), DIARY_DAYS_FULL.map(function (d, i) {
     var total = getDayTotal(d);
-    var hasAny = DIARY_CATS.some(function (c) {
-      return weekData[d].scores[c] !== '';
+    var hasAny = cats.some(function (c) {
+      return weekData[d].scores[c.id] !== '' && weekData[d].scores[c.id] !== undefined;
     });
-    var pass = total >= DIARY_PASS;
+    var pass = total >= passPts;
     var isToday = isCurrentWeek && i === todayIdx;
     return /*#__PURE__*/React.createElement("td", {
       key: d,
@@ -13346,7 +13430,7 @@ var DiaryView = function DiaryView() {
         }
       }));
     }), /*#__PURE__*/React.createElement("td", null));
-  })))), /*#__PURE__*/React.createElement("div", {
+  })))), addCatRow, /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       gap: 16,
@@ -13369,7 +13453,7 @@ var DiaryView = function DiaryView() {
       background: 'var(--green)',
       display: 'inline-block'
     }
-  }), "\u2265 70 pkt \u2014 dzie\u0144 udany"), /*#__PURE__*/React.createElement("div", {
+  }), "\u2265 " + passPts + " pkt \u2014 dzie\u0144 udany"), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -13385,7 +13469,7 @@ var DiaryView = function DiaryView() {
       background: 'var(--math)',
       display: 'inline-block'
     }
-  }), "< 70 pkt \u2014 nieudany"), /*#__PURE__*/React.createElement("div", {
+  }), "< " + passPts + " pkt \u2014 nieudany"), /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
       alignItems: 'center',
@@ -13401,7 +13485,7 @@ var DiaryView = function DiaryView() {
       background: 'var(--gold)',
       display: 'inline-block'
     }
-  }), "max 120 pkt / dzie\u0144 (oceny 1\u201310)")));
+  }), "max " + maxPts + " pkt / dzie\u0144 (" + cats.length + " kat. \xD7 10)")));
 };
 
 // ─── DIARY 2 ─────────────────────────────────────────────────────────────────
