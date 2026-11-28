@@ -2918,7 +2918,9 @@ var CustomQuizModal = function CustomQuizModal(_ref7) {
 
 var ImageLightbox = function ImageLightbox(_ref8) {
   var src = _ref8.src,
-    onClose = _ref8.onClose;
+    onClose = _ref8.onClose,
+    images = _ref8.images,
+    startIndex = _ref8.startIndex;
   var _useState27 = useState(1),
     _useState28 = _slicedToArray(_useState27, 2),
     scale = _useState28[0],
@@ -2935,6 +2937,21 @@ var ImageLightbox = function ImageLightbox(_ref8) {
     dragging = _useState32[0],
     setDragging = _useState32[1];
   var dragStart = useRef(null);
+  var _ii = useState(startIndex || 0), idx = _ii[0], setIdx = _ii[1];
+  var list = images && images.length ? images : null;
+  var cur = list ? list[Math.min(idx, list.length - 1)] : src;
+  var go = function (delta) {
+    if (!list) return;
+    var n = idx + delta;
+    if (n < 0 || n >= list.length) { setPos({ x: 0, y: 0 }); return; }
+    setIdx(n); setScale(1); setPos({ x: 0, y: 0 });
+  };
+  useEffect(function () {
+    var f = function (e) { if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
+    window.addEventListener('keydown', f);
+    return function () { window.removeEventListener('keydown', f); };
+  }, [idx, list ? list.length : 0]);
+  var lastTapRef = useRef({ t: 0, x: 0 });
   useEffect(function () {
     var onKey = function onKey(e) {
       if (e.key === 'Escape') onClose();
@@ -2973,16 +2990,35 @@ var ImageLightbox = function ImageLightbox(_ref8) {
   var onTouchStart = function (e) {
     var t = e.touches;
     if (t.length === 2) touchRef.current = { mode: 'pinch', d: dist(t), s: scale };
-    else if (t.length === 1) touchRef.current = { mode: 'pan', x: t[0].clientX - pos.x, y: t[0].clientY - pos.y };
+    else if (t.length === 1) touchRef.current = { mode: 'pan', sx: t[0].clientX, sy: t[0].clientY, x: t[0].clientX - pos.x, y: t[0].clientY - pos.y, moved: false, zoomed: scale > 1.05 };
   };
   var onTouchMove = function (e) {
     var t = e.touches, r = touchRef.current;
     if (r.mode === 'pinch' && t.length === 2) setScale(Math.max(0.3, Math.min(8, r.s * dist(t) / r.d)));
-    else if (r.mode === 'pan' && t.length === 1) setPos({ x: t[0].clientX - r.x, y: t[0].clientY - r.y });
+    else if (r.mode === 'pan' && t.length === 1) {
+      if (Math.abs(t[0].clientX - r.sx) + Math.abs(t[0].clientY - r.sy) > 8) r.moved = true;
+      if (r.zoomed) setPos({ x: t[0].clientX - r.x, y: t[0].clientY - r.y });
+      else setPos({ x: t[0].clientX - r.sx, y: 0 });
+    }
   };
   var onTouchEnd = function (e) {
-    var t = e.touches;
-    if (t.length === 1) touchRef.current = { mode: 'pan', x: t[0].clientX - pos.x, y: t[0].clientY - pos.y };
+    var r = touchRef.current, t = e.touches;
+    if (t.length === 0 && r.mode === 'pan') {
+      if (!r.zoomed) {
+        if (r.moved) {
+          if (Math.abs(pos.x) > 70 && list) go(pos.x < 0 ? 1 : -1); else setPos({ x: 0, y: 0 });
+        } else {
+          var now = Date.now(), lt = lastTapRef.current;
+          if (now - lt.t < 320 && Math.abs(r.sx - lt.x) < 30) {
+            lastTapRef.current = { t: 0, x: 0 };
+            setScale(scale > 1.05 ? 1 : 2.5); setPos({ x: 0, y: 0 });
+          } else lastTapRef.current = { t: now, x: r.sx };
+        }
+      }
+      touchRef.current = { mode: null };
+      return;
+    }
+    if (t.length === 1) touchRef.current = { mode: 'pan', sx: t[0].clientX, sy: t[0].clientY, x: t[0].clientX - pos.x, y: t[0].clientY - pos.y, moved: true, zoomed: scale > 1.05 };
     else if (t.length === 0) touchRef.current = { mode: null };
   };
 
@@ -3100,8 +3136,17 @@ var ImageLightbox = function ImageLightbox(_ref8) {
       zIndex: 10000,
       pointerEvents: 'none'
     }
-  }, "Scroll = zoom \xB7 przeci\u0105gnij = przesu\u0144 \xB7 Esc / klik poza = zamknij"), /*#__PURE__*/React.createElement("img", {
-    src: src,
+  }, "Dwa palce = zoom \xB7 dwuklik = przybli\u017C \xB7 przesu\u0144 w bok = nast\u0119pne zdj\u0119cie \xB7 Esc = zamknij"), list && list.length > 1 && /*#__PURE__*/React.createElement("div", {
+    style: { position: 'fixed', top: 20, left: 16, background: 'rgba(0,0,0,.6)', borderRadius: 8, padding: '4px 12px', color: '#fff', fontSize: 13, zIndex: 10000, pointerEvents: 'none' }
+  }, (Math.min(idx, list.length - 1) + 1) + " / " + list.length), list && list.length > 1 && idx > 0 && /*#__PURE__*/React.createElement("button", {
+    onClick: function (e) { e.stopPropagation(); go(-1); }, onMouseDown: function (e) { e.stopPropagation(); }, onTouchStart: function (e) { e.stopPropagation(); }, onTouchEnd: function (e) { e.stopPropagation(); },
+    style: { position: 'fixed', left: 8, top: '50%', transform: 'translateY(-50%)', width: 44, height: 64, borderRadius: 12, border: 'none', background: 'rgba(255,255,255,.14)', color: '#fff', fontSize: 28, cursor: 'pointer', zIndex: 10000 }
+  }, "\u2039"), list && list.length > 1 && idx < list.length - 1 && /*#__PURE__*/React.createElement("button", {
+    onClick: function (e) { e.stopPropagation(); go(1); }, onMouseDown: function (e) { e.stopPropagation(); }, onTouchStart: function (e) { e.stopPropagation(); }, onTouchEnd: function (e) { e.stopPropagation(); },
+    style: { position: 'fixed', right: 8, top: '50%', transform: 'translateY(-50%)', width: 44, height: 64, borderRadius: 12, border: 'none', background: 'rgba(255,255,255,.14)', color: '#fff', fontSize: 28, cursor: 'pointer', zIndex: 10000 }
+  }, "\u203A"), /*#__PURE__*/React.createElement("img", {
+    key: idx,
+    src: cur,
     alt: "",
     draggable: false,
     onClick: function onClick(e) {
@@ -7936,9 +7981,14 @@ var EngPicTasks = function EngPicTasks(props) {
     return createAttachMenu(fileRef.current, cameraRef.current, event && event.currentTarget ? event.currentTarget : fileRef.current);
   }
   var hasImg = cur && isValidImg(cur.img);
+  function openViewer() {
+    var imgs = itemsRef.current.filter(function (x) { return isValidImg(x.img); }).map(function (x) { return x.img; });
+    var i = imgs.indexOf(cur.img);
+    setLightbox({ images: imgs, index: Math.max(0, i) });
+  }
 
   return h('div', { onPaste: onPaste },
-    lightbox && h(ImageLightbox, { src: lightbox, onClose: function () { setLightbox(null); } }),
+    lightbox && h(ImageLightbox, { images: lightbox.images, startIndex: lightbox.index, src: lightbox.images[lightbox.index], onClose: function () { setLightbox(null); } }),
     h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 } },
       h('h3', { style: { fontFamily: 'Syne', fontSize: 18 } }, props.title),
       h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: addNew }, h(Icon, { name: 'plus', size: 13 }), ' Nowe zadanie')),
@@ -7958,12 +8008,12 @@ var EngPicTasks = function EngPicTasks(props) {
             style: { minHeight: props.imgMin, borderRadius: 12, border: '2px dashed var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: hasImg ? 'default' : 'pointer', overflow: 'hidden', background: 'var(--surface2)' },
             onClick: function (e) { if (!hasImg) menu(e); }
           }, hasImg
-            ? h('img', { src: cur.img, alt: 'zadanie', style: { maxWidth: '100%', maxHeight: props.imgMax, objectFit: 'contain', borderRadius: 10, cursor: 'zoom-in' }, onClick: function () { setLightbox(cur.img); } })
+            ? h('img', { src: cur.img, alt: 'zadanie', style: { maxWidth: '100%', maxHeight: props.imgMax, objectFit: 'contain', borderRadius: 10, cursor: 'zoom-in' }, onClick: function () { openViewer(); } })
             : h('div', { style: { textAlign: 'center', color: 'var(--muted)' } },
                 h('div', { style: { fontSize: 36, marginBottom: 8 } }, '📎'),
                 h('div', { style: { fontSize: 13 } }, 'Kliknij, aby dodać zdjęcie (aparat / galeria) lub wklej Ctrl+V'))),
           hasImg && h('div', { style: { display: 'flex', gap: 6, marginTop: 6 } },
-            h('button', { className: 'btn btn-ghost', style: { fontSize: 11, padding: '3px 10px' }, onClick: function () { setLightbox(cur.img); } }, '🔍 Powiększ'),
+            h('button', { className: 'btn btn-ghost', style: { fontSize: 11, padding: '3px 10px' }, onClick: function () { openViewer(); } }, '🔍 Powiększ'),
             h('button', { className: 'btn btn-ghost', style: { fontSize: 11, padding: '3px 10px' }, onClick: menu }, '🔄 Zmień zdjęcie'))),
         h('input', { ref: fileRef, type: 'file', accept: 'image/*', style: { display: 'none' }, onChange: onFile }),
         h('input', { ref: cameraRef, type: 'file', accept: 'image/*', capture: 'environment', style: { display: 'none' }, onChange: onFile }),
@@ -9909,6 +9959,14 @@ var NotesPanel = function NotesPanel(props) {
   var s4 = React.useState(null), editing = s4[0], setEditing = s4[1];
   var s5 = React.useState(null), sel = s5[0], setSel = s5[1];
   var s6 = React.useState(false), foc = s6[0], setFoc = s6[1];
+  var lastTap = React.useRef({ id: null, t: 0 });
+  function openViewer(id) {
+    var imgs = ref.current.filter(function (x) { return x.type === 'image' && typeof x.src === 'string' && (x.src.indexOf('http') === 0 || x.src.indexOf('data:image') === 0); });
+    var i = imgs.findIndex(function (x) { return x.id === id; });
+    if (i < 0) return;
+    setSel(null);
+    setLightbox({ images: imgs.map(function (x) { return x.src; }), index: i });
+  }
   var listRef = React.useRef(), fileRef = React.useRef(), camRef = React.useRef(), inputRef = React.useRef();
   var prevLen = React.useRef(msgs.length);
   React.useEffect(function () { if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight; }, []);
@@ -9968,7 +10026,7 @@ var NotesPanel = function NotesPanel(props) {
     var body;
     if (isImg) {
       body = valid
-        ? h('img', { src: m.src, alt: '', loading: 'lazy', decoding: 'async', onClick: function () { setSel(sel === m.id ? null : m.id); }, style: { width: '100%', height: 'auto', maxHeight: '85vh', objectFit: 'contain', display: 'block', borderRadius: 14, border: sel === m.id ? '2px solid ' + color : '1px solid var(--border)', background: 'var(--surface2)', cursor: 'pointer' } })
+        ? h('img', { src: m.src, alt: '', loading: 'lazy', decoding: 'async', onClick: function () { var now = Date.now(), lt = lastTap.current; if (lt.id === m.id && now - lt.t < 350) { lastTap.current = { id: null, t: 0 }; openViewer(m.id); } else { lastTap.current = { id: m.id, t: now }; setSel(sel === m.id ? null : m.id); } }, onDoubleClick: function () { openViewer(m.id); }, style: { width: '100%', height: 'auto', maxHeight: '85vh', objectFit: 'contain', display: 'block', borderRadius: 14, border: sel === m.id ? '2px solid ' + color : '1px solid var(--border)', background: 'var(--surface2)', cursor: 'pointer' } })
         : h('div', { style: { padding: '24px 16px', borderRadius: 14, border: '1px dashed var(--border)', color: 'var(--muted)', fontSize: 13, textAlign: 'center' } }, '☁️ Zdjęcie jest w chmurze — pojawi się po synchronizacji');
     } else if (isEd) {
       body = h('div', { style: { width: '100%' } },
@@ -9982,14 +10040,14 @@ var NotesPanel = function NotesPanel(props) {
     return h('div', { key: m.id, style: { display: 'flex', flexDirection: 'column', alignItems: isImg || isEd ? 'stretch' : 'flex-end', gap: 6, contentVisibility: 'auto', containIntrinsicSize: isImg ? 'auto 320px' : 'auto 70px' } },
       isImg || isEd ? body : h('div', { style: { maxWidth: '94%' } }, body),
       !isEd && sel === m.id && h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' } },
-        isImg && valid && h('button', { style: pill, onClick: function () { setLightbox(m.src); } }, '🔍 Powiększ'),
+        isImg && valid && h('button', { style: pill, onClick: function () { openViewer(m.id); } }, '🔍 Powiększ'),
         isImg && valid && h('button', { style: pill, onClick: function () { setPaint({ id: m.id, src: m.src }); } }, '🎨 Edytuj'),
         !isImg && h('button', { style: pill, onClick: function () { setEditing({ id: m.id, text: m.text || '' }); } }, '✏️ Edytuj'),
         h('button', { style: Object.assign({}, pill, { color: 'var(--math)' }), onClick: function () { del(m); } }, '🗑 Usuń')));
   }
 
   return h('div', { style: props.fill ? { display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, gap: 10 } : { display: 'flex', flexDirection: 'column', gap: 10 } },
-    lightbox && h(ImageLightbox, { src: lightbox, onClose: function () { setLightbox(null); } }),
+    lightbox && h(ImageLightbox, { images: lightbox.images, startIndex: lightbox.index, src: lightbox.images[lightbox.index], onClose: function () { setLightbox(null); } }),
     paint && h(MiniPaint, {
       initialImage: paint.id ? paint.src : undefined,
       onSend: function (d) { if (paint.id) replaceImage(paint.id, d); else addImage(d); },
@@ -10668,6 +10726,7 @@ var PolZadania = function PolZadania(_ref_z) {
 };
 
 // ── USTNA ──
+function ustnaImgs(t){ return ((t&&t.chat)||[]).filter(function(m){return m.type==='image'&&typeof m.src==='string'&&(m.src.indexOf('http')===0||m.src.indexOf('data:image')===0);}).map(function(m){return m.src;}); }
 var PolUstna = function PolUstna(_ref_u) {
   var ustna = _ref_u.ustna, onUpdate = _ref_u.onUpdate;
   var _us = useState(null), sel = _us[0], setSel = _us[1];
@@ -10715,7 +10774,7 @@ var PolUstna = function PolUstna(_ref_u) {
   if (temat) {
     var editing = editingId === temat.id;
     return React.createElement(React.Fragment,null,
-      imgLightbox && React.createElement(ImageLightbox,{src:imgLightbox,onClose:function(){setImgLightbox(null);}}),
+      imgLightbox && React.createElement(ImageLightbox,{src:imgLightbox,images:ustnaImgs(temat),startIndex:Math.max(0,ustnaImgs(temat).indexOf(imgLightbox)),onClose:function(){setImgLightbox(null);}}),
       React.createElement('div',null,
       React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16}},
         React.createElement('button',{onClick:function(){setSel(null);setEditingId(null);},style:{background:'none',border:'none',color:'var(--pol)',cursor:'pointer',fontSize:13,fontFamily:'Outfit,sans-serif',display:'flex',alignItems:'center',gap:6}},'← Wróć'),
