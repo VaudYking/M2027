@@ -386,6 +386,8 @@
     #diary2-table input, #diary2-table textarea { font-size: 11px !important; }
   }
 
+  @media(max-width:768px) { .m2027-hide-mobile { display:none !important; } }
+
   /* Desktop — hide mobile nav */
   @media(min-width:769px) {
     .mobile-nav { display: none !important; }
@@ -12912,9 +12914,10 @@ var DiaryView = function DiaryView() {
       h1('button', { onClick: function () { setEditingCat(c.id); setEditVal(c.label || c.id); }, title: 'Zmień nazwę', style: { background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 13, padding: 6 } }, '✏️'),
       h1('button', { onClick: function () { removeCat(c); }, title: 'Usuń', style: { background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 13, padding: 6, color: 'var(--math)' } }, '🗑'));
   };
+  var editPencil =
+    h1('button', { key: 'ed', onClick: function () { setEditMode(function (e) { return !e; }); setEditingCat(null); }, title: editMode ? 'Zakończ edycję' : 'Edytuj kategorie', style: { background: editMode ? 'rgba(245,158,11,0.18)' : 'var(--surface2)', border: '1px solid ' + (editMode ? 'rgba(245,158,11,0.5)' : 'var(--border)'), borderRadius: 8, color: editMode ? 'var(--gold)' : 'var(--muted)', cursor: 'pointer', fontSize: 15, padding: '6px 10px', lineHeight: 1, minWidth: 38, minHeight: 34 } }, '✏️');
   var editBtns = [
-    h1('button', { key: 'ed', onClick: function () { setEditMode(function (e) { return !e; }); setEditingCat(null); }, title: editMode ? 'Zakończ edycję' : 'Edytuj kategorie', style: { background: editMode ? 'rgba(245,158,11,0.18)' : 'var(--surface2)', border: '1px solid ' + (editMode ? 'rgba(245,158,11,0.5)' : 'var(--border)'), borderRadius: 8, color: editMode ? 'var(--gold)' : 'var(--muted)', cursor: 'pointer', fontSize: 15, padding: '6px 10px', lineHeight: 1, minWidth: 38, minHeight: 34 } }, '✏️'),
-    h1('button', { key: 'st', onClick: function () { setShowSet(function (s) { return !s; }); setThrInput(String(passPts)); }, title: 'Próg dnia udanego', style: { background: showSet ? 'rgba(59,130,246,.15)' : 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--muted)', cursor: 'pointer', fontSize: 12, padding: '6px 10px', minHeight: 34, fontFamily: 'Outfit,sans-serif' } }, '⚙️ Próg')
+    h1('button', { key: 'st', className: 'm2027-hide-mobile', onClick: function () { setShowSet(function (s) { return !s; }); setThrInput(String(passPts)); }, title: 'Próg dnia udanego', style: { background: showSet ? 'rgba(59,130,246,.15)' : 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--muted)', cursor: 'pointer', fontSize: 12, padding: '6px 10px', minHeight: 34, fontFamily: 'Outfit,sans-serif' } }, '⚙️ Próg')
   ];
   var addCatRow = h1('div', null,
     editMode && h1('div', { style: { marginTop: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' } },
@@ -13017,6 +13020,8 @@ var DiaryView = function DiaryView() {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      gap: 10,
       marginBottom: 20
     }
   }, /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("h2", {
@@ -13026,7 +13031,7 @@ var DiaryView = function DiaryView() {
       fontWeight: 800,
       letterSpacing: '-0.02em'
     }
-  }, "\uD83D\uDCD3 Dziennik"), /*#__PURE__*/React.createElement("div", {
+  }, "\uD83D\uDCD3 Dziennik ", editPencil), /*#__PURE__*/React.createElement("div", {
     style: {
       fontSize: 12,
       color: 'var(--muted)',
@@ -13036,6 +13041,7 @@ var DiaryView = function DiaryView() {
     style: {
       display: 'flex',
       gap: 8,
+      flexWrap: 'wrap',
       alignItems: 'center'
     }
   }, editBtns, /*#__PURE__*/React.createElement("button", {
