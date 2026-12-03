@@ -6495,6 +6495,11 @@ var EngWordsInner = function EngWordsInner(_ref14) {
     _React$useState8 = _slicedToArray(_React$useState7, 2),
     addingSec = _React$useState8[0],
     setAddingSec = _React$useState8[1];
+  var srsStats = srsLoad();
+  var srsBadge = function (id) {
+    var ws = srsWordStats(srsStats[id]);
+    return ws.total > 0 ? React.createElement('div', { title: 'Odpowiedzi: ' + ws.total + ', poprawne: ' + ws.correct, style: { flexBasis: '100%', textAlign: 'center', fontSize: 9, lineHeight: 1.2, whiteSpace: 'nowrap', fontFamily: 'JetBrains Mono', color: ws.pct >= 80 ? '#22c55e' : ws.pct >= 50 ? '#f59e0b' : '#ef4444' } }, ws.total + '× · ' + ws.pct + '%') : null;
+  };
   var _useStateHC = React.useState('none'),
     _useStateHC2 = _slicedToArray(_useStateHC, 2),
     hideCol = _useStateHC2[0],
@@ -6806,7 +6811,10 @@ var EngWordsInner = function EngWordsInner(_ref14) {
       }), /*#__PURE__*/React.createElement("div", {
         style: {
           display: 'flex',
-          gap: 3
+          gap: 3,
+          flexWrap: 'wrap',
+          width: 48,
+          justifyContent: 'center'
         }
       }, [{
         s: 'red',
@@ -6841,7 +6849,7 @@ var EngWordsInner = function EngWordsInner(_ref14) {
             flexShrink: 0
           }
         });
-      })), /*#__PURE__*/React.createElement("button", {
+      }), srsBadge(w.id)), /*#__PURE__*/React.createElement("button", {
         style: {
           background: 'none',
           border: 'none',
@@ -8084,6 +8092,20 @@ function srsDue(card) {
 }
 
 // ─── ENG FLASHCARDS (rozbudowane) ─────────────────────────────────────────────
+function srsWordStats(card) {
+  var t = (card && card.totalReviews || 0) + (card && card.qTotal || 0);
+  var c = (card && card.correct || 0) + (card && card.qCorrect || 0);
+  return { total: t, correct: c, pct: t ? Math.round(c / t * 100) : null };
+}
+// Odpowiedź w quizie zwiększa licznik słowa, ale NIE zmienia jego statusu (umiem / uczę się / nie umiem) ani harmonogramu powtórek.
+function srsRecordQuiz(wordId, ok) {
+  var data = srsLoad();
+  var card = Object.assign({}, data[wordId] || srsInit(wordId));
+  card.qTotal = (card.qTotal || 0) + 1;
+  if (ok) card.qCorrect = (card.qCorrect || 0) + 1;
+  data[wordId] = card;
+  srsSave(data);
+}
 var EngFlashcards = function EngFlashcards(_ref21) {
   var wordsData = _ref21.wordsData;
   var onWordStatusChange = _ref21.onWordStatusChange;
@@ -8134,7 +8156,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
   var _m2 = useState([]), filterSecs = _m2[0], setFilterSecs = _m2[1]; // [] = wszystkie
   var _m3 = useState('all'), filterStatus = _m3[0], setFilterStatus = _m3[1];
   var _m4 = useState('flashcard'), studyMode = _m4[0], setStudyMode = _m4[1];
-  var _m5 = useState('all'), deckType = _m5[0], setDeckType = _m5[1];
+  var _m5 = useState([]), deckType = _m5[0], setDeckType = _m5[1];
   var _m6 = useState(20), deckLimit = _m6[0], setDeckLimit = _m6[1];
   var _m7 = useState([]), deck = _m7[0], setDeck = _m7[1];
   var _m8 = useState(0), idx = _m8[0], setIdx = _m8[1];
@@ -8181,9 +8203,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
       if (filterStatus === 'orange' && st !== 'orange') return false;
       if (filterStatus === 'green' && st !== 'green') return false;
       if (filterStatus === 'new' && st !== 'new') return false;
-      if (deckType === 'red' && st !== 'red') return false;
-      if (deckType === 'orange' && st !== 'orange') return false;
-      if (deckType === 'green' && st !== 'green') return false;
+      if (deckType.length && deckType.indexOf(st) === -1) return false;
       return true;
     });
   }
@@ -8289,6 +8309,20 @@ var EngFlashcards = function EngFlashcards(_ref21) {
             );
           })
         ),
+        (function(){
+          var tot=0,cor=0,rows=[];
+          allWords.forEach(function(w){ var ws=srsWordStats(srsRef.current[w.id]); tot+=ws.total; cor+=ws.correct; if(ws.total>=3) rows.push({w:w,ws:ws}); });
+          rows.sort(function(a,b){ return a.ws.pct-b.ws.pct || b.ws.total-a.ws.total; });
+          return React.createElement('div',{style:{marginBottom:18}},
+            React.createElement('div',{style:{fontSize:13,color:'var(--text)',marginBottom:10}},'Łącznie odpowiedzi: ',React.createElement('strong',null,tot),' · skuteczność: ',React.createElement('strong',null,tot?Math.round(cor/tot*100)+'%':'—'),React.createElement('span',{style:{color:'var(--muted)',fontSize:11}},'  (fiszki + quiz)')),
+            rows.length>0 && React.createElement('div',{style:{background:'var(--surface2)',border:'1px solid var(--border)',borderRadius:12,padding:'10px 12px'}},
+              React.createElement('div',{style:{fontSize:12,color:'var(--muted)',marginBottom:8,fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Najtrudniejsze słowa (min. 3 odpowiedzi)'),
+              rows.slice(0,10).map(function(r){ var col=r.ws.pct>=80?'#22c55e':r.ws.pct>=50?'#f59e0b':'#ef4444';
+                return React.createElement('div',{key:r.w.id,style:{display:'flex',alignItems:'center',gap:8,fontSize:12,padding:'4px 0',borderBottom:'1px solid var(--border)'}},
+                  React.createElement('span',{style:{flex:1,color:'var(--text)'}},r.w.pl),
+                  React.createElement('span',{style:{color:'var(--muted)'}},r.w.en),
+                  React.createElement('span',{style:{color:col,fontFamily:'JetBrains Mono',fontSize:11,marginLeft:8}},r.ws.total+'× · '+r.ws.pct+'%')); })));
+        })(),
         React.createElement('div',{style:{marginBottom:16}},
           React.createElement('div',{style:{fontSize:12,color:'var(--muted)',marginBottom:10,fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Postęp wg działu'),
           sections.map(function(sec) {
@@ -8365,7 +8399,8 @@ var EngFlashcards = function EngFlashcards(_ref21) {
                   }},
                     React.createElement('span',{style:{width:8,height:8,borderRadius:'50%',background:dot,flexShrink:0,display:'inline-block'}}),
                     React.createElement('span',{style:{color:'var(--text)',flex:1}},w.pl),
-                    React.createElement('span',{style:{color:'var(--muted)'}},w.en)
+                    React.createElement('span',{style:{color:'var(--muted)'}},w.en),
+                    (function(){ var ws=srsWordStats(srsRef.current[w.id]); return ws.total>0?React.createElement('span',{style:{color:ws.pct>=80?'#22c55e':ws.pct>=50?'#f59e0b':'#ef4444',fontFamily:'JetBrains Mono',fontSize:11,marginLeft:8,flexShrink:0}},ws.total+'× · '+ws.pct+'%'):null; })()
                   );
                 })
               )
@@ -8410,11 +8445,11 @@ var EngFlashcards = function EngFlashcards(_ref21) {
         ),
         // Zestaw
         React.createElement('div',{style:{marginBottom:14}},
-          React.createElement('div',{style:{fontSize:12,color:'var(--muted)',marginBottom:8,fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Zestaw'),
+          React.createElement('div',{style:{fontSize:12,color:'var(--muted)',marginBottom:8,fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Zestaw (możesz zaznaczyć kilka)'),
           React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
-            [{id:'all',label:'Wszystkie',dot:null},{id:'red',label:'Nie umiem',dot:'#ef4444'},{id:'orange',label:'Uczę się',dot:'#f97316'},{id:'green',label:'Umiem',dot:'#22c55e'}].map(function(d) {
-              var a=deckType===d.id;
-              return React.createElement('button',{key:d.id,onClick:function(){setDeckType(d.id);},style:{
+            [{id:'all',label:'Wszystkie',dot:null},{id:'red',label:'Nie umiem',dot:'#ef4444'},{id:'orange',label:'Uczę się',dot:'#f97316'},{id:'green',label:'Umiem',dot:'#22c55e'},{id:'new',label:'Nowe (jeszcze niećwiczone)',dot:'#6b7280'}].map(function(d) {
+              var a=d.id==='all'?deckType.length===0:deckType.indexOf(d.id)!==-1;
+              return React.createElement('button',{key:d.id,onClick:function(){setDeckType(d.id==='all'?[]:(deckType.indexOf(d.id)!==-1?deckType.filter(function(x){return x!==d.id;}):deckType.concat([d.id])));},style:{
                 padding:'7px 14px',borderRadius:8,border:'1px solid '+(a?'var(--eng)':'var(--border)'),
                 background:a?'rgba(59,130,246,.13)':'transparent',color:a?'var(--eng)':'var(--muted)',
                 cursor:'pointer',fontSize:12,fontFamily:'Outfit,sans-serif',
@@ -8536,9 +8571,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
         React.createElement('div',{style:{fontFamily:'Syne,sans-serif',fontSize:26,fontWeight:700,color:flipped?'var(--eng)':'var(--text)',transition:'color .25s'}},flipped?back:front),
         React.createElement('div',{style:{fontSize:11,color:'var(--muted)',marginTop:10}},w.secName),
         !flipped && React.createElement('div',{style:{fontSize:11,color:'var(--muted)',marginTop:16,opacity:.6}},'Kliknij aby odkryć →'),
-        flipped && c && c.totalReviews>0 && React.createElement('div',{style:{fontSize:11,color:'var(--muted)',marginTop:12}},
-          'Powtarzane '+c.totalReviews+'× · '+Math.round((c.correct||0)/c.totalReviews*100)+'% dobrych'
-        )
+        (function(){ var ws=srsWordStats(c); return ws.total>0 && React.createElement('div',{style:{fontSize:11,color:ws.pct>=80?'#22c55e':ws.pct>=50?'#f59e0b':'#ef4444',marginTop:12}},'Odpowiadałeś '+ws.total+'× · skuteczność '+ws.pct+'%'); })()
       ),
       // Ocena / Odkryj
       flipped ? React.createElement('div',null,
@@ -8710,7 +8743,7 @@ var EngQuiz = function EngQuiz(_ref23) {
   var _q2 = useState('pl2en'), qDir = _q2[0], setQDir = _q2[1];
   var _q3 = useState([]), qSec = _q3[0], setQSec = _q3[1];
   var _q4 = useState(10), qCount = _q4[0], setQCount = _q4[1];
-  var _q4b = useState('all'), qDeckType = _q4b[0], setQDeckType = _q4b[1];
+  var _q4b = useState([]), qDeckType = _q4b[0], setQDeckType = _q4b[1];
   var _q5 = useState([]), qDeck = _q5[0], setQDeck = _q5[1];
   var _q6 = useState(0), qIdx = _q6[0], setQIdx = _q6[1];
   var _q7 = useState(null), qSelected = _q7[0], setQSelected = _q7[1];
@@ -8727,14 +8760,11 @@ var EngQuiz = function EngQuiz(_ref23) {
   function buildQuizDeck() {
     var srsData = srsLoad();
     var pool = qSec.length===0 ? allWords : allWords.filter(function(w){return qSec.indexOf(w.secId)!==-1;});
-    if (qDeckType !== 'all') {
+    if (qDeckType.length) {
       pool = pool.filter(function(w) {
         var c = srsData[w.id];
         var st = srsGetStatus(c);
-        if (qDeckType === 'red') return st === 'red';
-        if (qDeckType === 'orange') return st === 'orange';
-        if (qDeckType === 'green') return st === 'green';
-        return true;
+        return qDeckType.indexOf(st) !== -1;
       });
     }
     pool = pool.sort(function(){return Math.random()-.5;}).slice(0, qCount);
@@ -8761,6 +8791,7 @@ var EngQuiz = function EngQuiz(_ref23) {
     if (qAnswered) return;
     setQSelected(i); setQAnswered(true);
     var cur = qDeck[qIdx];
+    srsRecordQuiz(cur.w.id, i===cur.correctIdx);
     setQResults(qResults.concat([{w:cur.w, question:cur.question, correct:cur.correct, given:cur.opts[i], ok:i===cur.correctIdx, typing:false}]));
   }
 
@@ -8770,6 +8801,7 @@ var EngQuiz = function EngQuiz(_ref23) {
     var exp = cur.correct.trim().toLowerCase();
     var ok = input===exp || (exp.includes(input)&&input.length>=exp.length-2);
     setQTypingResult(ok?'ok':'err'); setQAnswered(true);
+    srsRecordQuiz(cur.w.id, ok);
     setQResults(qResults.concat([{w:cur.w, question:cur.question, correct:cur.correct, given:qTyping, ok, typing:true}]));
   }
 
@@ -8787,14 +8819,11 @@ var EngQuiz = function EngQuiz(_ref23) {
   if (qPhase==='menu') {
     var srsData2 = srsLoad();
     var pool2 = qSec.length===0 ? allWords : allWords.filter(function(w){return qSec.indexOf(w.secId)!==-1;});
-    if (qDeckType !== 'all') {
+    if (qDeckType.length) {
       pool2 = pool2.filter(function(w) {
         var c = srsData2[w.id];
         var st = srsGetStatus(c);
-        if (qDeckType === 'red') return st === 'red';
-        if (qDeckType === 'orange') return st === 'orange';
-        if (qDeckType === 'green') return st === 'green';
-        return true;
+        return qDeckType.indexOf(st) !== -1;
       });
     }
     return React.createElement('div',null,
@@ -8847,11 +8876,11 @@ var EngQuiz = function EngQuiz(_ref23) {
         )
       ),
       React.createElement('div',{style:{marginBottom:14}},
-        React.createElement('div',{style:{fontSize:12,color:'var(--muted)',marginBottom:8,fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Zestaw'),
+        React.createElement('div',{style:{fontSize:12,color:'var(--muted)',marginBottom:8,fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Zestaw (możesz zaznaczyć kilka)'),
         React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
-          [{id:'all',label:'Wszystkie',dot:null},{id:'red',label:'Nie umiem',dot:'#ef4444'},{id:'orange',label:'Uczę się',dot:'#f97316'},{id:'green',label:'Umiem',dot:'#22c55e'}].map(function(d) {
-            var a=qDeckType===d.id;
-            return React.createElement('button',{key:d.id,onClick:function(){setQDeckType(d.id);},style:{
+          [{id:'all',label:'Wszystkie',dot:null},{id:'red',label:'Nie umiem',dot:'#ef4444'},{id:'orange',label:'Uczę się',dot:'#f97316'},{id:'green',label:'Umiem',dot:'#22c55e'},{id:'new',label:'Nowe (jeszcze niećwiczone)',dot:'#6b7280'}].map(function(d) {
+            var a=d.id==='all'?qDeckType.length===0:qDeckType.indexOf(d.id)!==-1;
+            return React.createElement('button',{key:d.id,onClick:function(){setQDeckType(d.id==='all'?[]:(qDeckType.indexOf(d.id)!==-1?qDeckType.filter(function(x){return x!==d.id;}):qDeckType.concat([d.id])));},style:{
               padding:'7px 14px',borderRadius:8,border:'1px solid '+(a?'var(--eng)':'var(--border)'),
               background:a?'rgba(59,130,246,.13)':'transparent',color:a?'var(--eng)':'var(--muted)',
               cursor:'pointer',fontSize:12,fontFamily:'Outfit,sans-serif',
