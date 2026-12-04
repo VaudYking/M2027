@@ -9400,7 +9400,93 @@ var EngIdioms = function EngIdioms(_ref24) {
 };
 
 // ─── SHEETS TAB ───────────────────────────────────────────────────────────────
-var SheetsTab = function SheetsTab(_ref_sheets) {
+// ─── ARKUSZE: status (do zrobienia / w trakcie / zrobiony), notatka „gdzie skończyłem", wynik, filtry, przeciąganie ───
+var SHEET_STATUS = [
+  { id: 'todo', label: 'Do zrobienia', icon: '⬜', color: '#6b7280' },
+  { id: 'doing', label: 'W trakcie', icon: '🟡', color: '#f59e0b' },
+  { id: 'done', label: 'Zrobiony', icon: '✅', color: '#22c55e' }
+];
+var SheetsTab = function SheetsTab(props) {
+  var h = React.createElement, accent = props.color || 'var(--eng)';
+  var list = (props.sheets || []).map(function (s, i) { return s.id ? s : Object.assign({}, s, { id: 'sh_legacy_' + i }); });
+  var s1 = React.useState('all'), filter = s1[0], setFilter = s1[1];
+  var s2 = React.useState(false), adding = s2[0], setAdding = s2[1];
+  var s3 = React.useState(null), editId = s3[0], setEditId = s3[1];
+  var s4 = React.useState({ title: '', url: '', desc: '' }), form = s4[0], setForm = s4[1];
+
+  function commit(next) { props.onUpdate(next); }
+  function patch(id, p) { commit(list.map(function (s) { return s.id === id ? Object.assign({}, s, p) : s; })); }
+  function setStatus(id, st) { patch(id, { status: st, updated: Date.now() }); }
+  function saveForm() {
+    if (!form.title.trim() && !form.url.trim()) return;
+    if (adding) commit(list.concat([{ id: 'sh_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), title: form.title.trim(), url: form.url.trim(), desc: form.desc.trim(), status: 'todo' }]));
+    else patch(editId, { title: form.title.trim(), url: form.url.trim(), desc: form.desc.trim() });
+    setAdding(false); setEditId(null);
+  }
+  function remove(id) { if (window.confirm('Usunąć ten arkusz?')) commit(list.filter(function (s) { return s.id !== id; })); }
+  function stOf(s) { return s.status || 'todo'; }
+  var cnt = { todo: 0, doing: 0, done: 0 };
+  list.forEach(function (s) { cnt[stOf(s)]++; });
+  var n = list.length;
+  var shown = list.filter(function (s) { return filter === 'all' || stOf(s) === filter; });
+  var fmtDate = function (t) { var d = new Date(t); return d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear(); };
+  var inp = { width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface3)', color: 'var(--text)', fontFamily: 'Outfit,sans-serif', fontSize: 13, boxSizing: 'border-box' };
+
+  function formEl(title) {
+    return h('div', { style: { background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 12, padding: '14px 16px', marginBottom: 10 } },
+      h('div', { style: { fontWeight: 600, fontSize: 13, marginBottom: 10, color: accent } }, title),
+      h('input', { value: form.title, autoFocus: true, placeholder: 'Tytuł arkusza…', onChange: function (e) { setForm(Object.assign({}, form, { title: e.target.value })); }, style: Object.assign({ marginBottom: 8 }, inp) }),
+      h('input', { value: form.url, placeholder: 'Link do arkusza (URL)…', onChange: function (e) { setForm(Object.assign({}, form, { url: e.target.value })); }, style: Object.assign({ marginBottom: 8 }, inp) }),
+      h('textarea', { value: form.desc, rows: 2, placeholder: 'Opis (opcjonalnie)…', onChange: function (e) { setForm(Object.assign({}, form, { desc: e.target.value })); }, style: Object.assign({ marginBottom: 10, resize: 'vertical' }, inp) }),
+      h('div', { style: { display: 'flex', gap: 8 } },
+        h('button', { onClick: saveForm, style: { padding: '7px 18px', borderRadius: 8, border: 'none', background: accent, color: '#fff', cursor: 'pointer', fontFamily: 'Outfit,sans-serif', fontSize: 13, fontWeight: 600 } }, adding ? 'Dodaj' : 'Zapisz'),
+        h('button', { onClick: function () { setAdding(false); setEditId(null); }, style: { padding: '7px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--muted)', cursor: 'pointer', fontFamily: 'Outfit,sans-serif', fontSize: 13 } }, 'Anuluj')));
+  }
+
+  function card(s) {
+    if (editId === s.id) return h('div', { key: s.id }, formEl('Edytuj arkusz'));
+    var st = stOf(s), meta = SHEET_STATUS.filter(function (x) { return x.id === st; })[0];
+    return h('div', { key: s.id, 'data-secid': s.id, style: { background: 'var(--surface2)', border: '1px solid ' + (st === 'done' ? 'rgba(34,197,94,.35)' : st === 'doing' ? 'rgba(245,158,11,.35)' : 'var(--border)'), borderRadius: 12, padding: '12px 14px' } },
+      h('div', { style: { display: 'flex', alignItems: 'flex-start', gap: 8 } },
+        reorderHandle(function (ids) { commit(reorderByIds(list, ids)); }),
+        h('div', { style: { flex: 1, minWidth: 0 } },
+          h('div', { style: { fontWeight: 700, fontSize: 14, fontFamily: 'Syne,sans-serif', color: st === 'done' ? 'var(--muted)' : 'var(--text)', textDecoration: st === 'done' ? 'line-through' : 'none' } }, s.title || '(bez tytułu)'),
+          s.desc && h('div', { style: { fontSize: 12, color: 'var(--muted)', marginTop: 3 } }, s.desc),
+          s.url && h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', style: { fontSize: 12, color: accent, wordBreak: 'break-all', textDecoration: 'none', display: 'inline-block', marginTop: 4 } }, '🔗 ' + s.url)),
+        h('div', { style: { display: 'flex', gap: 4, flexShrink: 0 } },
+          h('button', { title: 'Edytuj', onClick: function () { setEditId(s.id); setAdding(false); setForm({ title: s.title || '', url: s.url || '', desc: s.desc || '' }); }, style: { padding: '5px 9px', borderRadius: 8, border: '1px solid var(--border)', background: 'transparent', color: 'var(--muted)', cursor: 'pointer', fontSize: 12 } }, '✏️'),
+          h('button', { title: 'Usuń', onClick: function () { remove(s.id); }, style: { padding: '5px 9px', borderRadius: 8, border: '1px solid transparent', background: 'transparent', color: '#ef4444', cursor: 'pointer', fontSize: 12 } }, '🗑'))),
+      h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 } }, SHEET_STATUS.map(function (x) {
+        var a = st === x.id;
+        return h('button', { key: x.id, onClick: function () { setStatus(s.id, x.id); }, style: { padding: '6px 12px', borderRadius: 20, border: '1px solid ' + (a ? x.color : 'var(--border)'), background: a ? x.color + '26' : 'transparent', color: a ? x.color : 'var(--muted)', cursor: 'pointer', fontSize: 12, fontFamily: 'Outfit,sans-serif', fontWeight: a ? 700 : 400 } }, x.icon + ' ' + x.label);
+      })),
+      (st !== 'todo' || s.note || s.score) && h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 } },
+        h('input', { value: s.note || '', placeholder: 'Gdzie skończyłem / co zostało (np. zadania 1–20)…', onChange: function (e) { patch(s.id, { note: e.target.value }); }, style: Object.assign({ flex: '1 1 220px', width: 'auto' }, inp) }),
+        h('input', { value: s.score || '', placeholder: 'Wynik (np. 38/50)', onChange: function (e) { patch(s.id, { score: e.target.value }); }, style: Object.assign({ flex: '0 0 130px', width: 130 }, inp) })),
+      s.updated && st !== 'todo' && h('div', { style: { fontSize: 10, color: 'var(--muted)', marginTop: 6 } }, meta.label + ' · ostatnia zmiana ' + fmtDate(s.updated)));
+  }
+
+  return h('div', { style: { maxWidth: 760 } },
+    n > 0 && h('div', { className: 'card', style: { marginBottom: 14, padding: 14 } },
+      h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8, flexWrap: 'wrap', gap: 6 } },
+        h('span', { style: { fontFamily: 'Syne', fontWeight: 700, fontSize: 14 } }, 'Zrobione ' + cnt.done + ' / ' + n),
+        h('span', { style: { fontSize: 12, color: 'var(--muted)' } }, 'w trakcie ' + cnt.doing + ' · do zrobienia ' + cnt.todo)),
+      h('div', { style: { display: 'flex', height: 8, background: 'var(--surface3)', borderRadius: 4, overflow: 'hidden' } },
+        h('div', { style: { width: (cnt.done / n * 100) + '%', background: '#22c55e', transition: 'width .3s' } }),
+        h('div', { style: { width: (cnt.doing / n * 100) + '%', background: '#f59e0b', transition: 'width .3s' } }))),
+    n > 0 && h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 } },
+      [['all', 'Wszystkie (' + n + ')'], ['todo', '⬜ Do zrobienia (' + cnt.todo + ')'], ['doing', '🟡 W trakcie (' + cnt.doing + ')'], ['done', '✅ Zrobione (' + cnt.done + ')']].map(function (f) {
+        var a = filter === f[0];
+        return h('button', { key: f[0], onClick: function () { setFilter(f[0]); }, style: { padding: '5px 12px', borderRadius: 8, border: '1px solid ' + (a ? accent : 'var(--border)'), background: a ? 'rgba(255,255,255,.06)' : 'transparent', color: a ? 'var(--text)' : 'var(--muted)', cursor: 'pointer', fontSize: 12, fontFamily: 'Outfit,sans-serif' } }, f[1]);
+      })),
+    n === 0 && !adding && h('div', { style: { textAlign: 'center', padding: '50px 20px', color: 'var(--muted)', fontSize: 14 } }, h('div', { style: { fontSize: 48, marginBottom: 12 } }, '📄'), h('p', null, 'Brak arkuszy. Dodaj pierwszy arkusz poniżej.')),
+    h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } }, shown.map(card)),
+    n > 0 && shown.length === 0 && h('div', { style: { textAlign: 'center', padding: '24px 0', color: 'var(--muted)', fontSize: 13 } }, 'Brak arkuszy w tej kategorii.'),
+    adding && formEl('+ Nowy arkusz'),
+    !adding && editId === null && h('button', { onClick: function () { setForm({ title: '', url: '', desc: '' }); setAdding(true); setEditId(null); }, style: { marginTop: 12, padding: '8px 18px', borderRadius: 10, border: '1px dashed var(--border)', background: 'transparent', color: 'var(--muted)', cursor: 'pointer', fontFamily: 'Outfit,sans-serif', fontSize: 13, width: '100%' } }, '+ Dodaj arkusz'));
+};
+
+var SheetsTabOld = function SheetsTabOld(_ref_sheets) {
   var sheets = _ref_sheets.sheets, onUpdate = _ref_sheets.onUpdate, color = _ref_sheets.color;
   var _ss = useState(null), editing = _ss[0], setEditing = _ss[1];
   var _sa = useState(false), adding = _sa[0], setAdding = _sa[1];
