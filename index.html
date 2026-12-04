@@ -8054,6 +8054,7 @@ function srsInit(wordId) {
 function srsUpdate(card, rating) {
   // rating: 0=nie umiem, 1=uczę się, 2=uczę się (alias), 3=umiem
   var c = Object.assign({}, card);
+  c.iq = iqReview(iqEnsure(card), rating === 0 ? 1 : rating === 1 ? 2 : 3, Date.now());
   c.totalReviews = (c.totalReviews || 0) + 1;
   // Jawny status wybierany przez użytkownika
   if (rating === 0) c.userStatus = 'red';
@@ -8092,6 +8093,97 @@ function srsDue(card) {
 }
 
 // ─── ENG FLASHCARDS (rozbudowane) ─────────────────────────────────────────────
+// ─── TRYB IQ: inteligentne powtórki (model pamięci FSRS-4.5 + krzywa zapominania) ───
+// Każde słowo ma „stabilność" S (po ilu dniach pamięć spada do 90%) i „trudność" D (1–10).
+// Szansa przypomnienia po t dniach: R = (1 + (19/81)·t/S)^-0.5.  Powtarzamy, gdy R < 90%.
+var IQ_W = [0.5701, 1.4436, 4.1386, 10.9355, 5.1443, 1.2006, 0.8627, 0.0362, 1.629, 0.1342, 1.0166, 2.1174, 0.0839, 0.3204, 1.4676, 0.219, 2.8237];
+var IQ_F = 19 / 81, IQ_DECAY = -0.5, IQ_RET = 0.9, IQ_DAY = 86400000;
+function iqClamp(x, a, b) { return Math.min(b, Math.max(a, x)); }
+function iqR(t, s) { return Math.pow(1 + IQ_F * Math.max(0, t) / s, IQ_DECAY); }
+function iqInterval(s) { return s / IQ_F * (Math.pow(IQ_RET, 1 / IQ_DECAY) - 1); }
+function iqInitD(g) { return iqClamp(IQ_W[4] - IQ_W[5] * (g - 3), 1, 10); }
+function iqNextD(d, g) { return iqClamp(IQ_W[7] * iqInitD(3) + (1 - IQ_W[7]) * (d - IQ_W[6] * (g - 3)), 1, 10); }
+// g: 1 = nie pamiętam, 2 = z trudem, 3 = dobrze, 4 = łatwo
+function iqReview(iq, g, now) {
+  var W = IQ_W;
+  if (!iq || !iq.last) return { s: Math.max(0.1, W[g - 1]), d: iqInitD(g), last: now, reps: 1, lapses: g === 1 ? 1 : 0 };
+  var t = (now - iq.last) / IQ_DAY;
+  if (t < 0.02) return Object.assign({}, iq, { d: g === 1 ? Math.min(10, iq.d + 0.2) : iq.d }); // powtórka w tej samej sesji (<30 min) nie zmienia modelu
+  var r = iqR(t, iq.s), s;
+  if (g === 1) s = Math.min(iq.s, W[11] * Math.pow(iq.d, -W[12]) * (Math.pow(iq.s + 1, W[13]) - 1) * Math.exp(W[14] * (1 - r)));
+  else s = iq.s * (1 + Math.exp(W[8]) * (11 - iq.d) * Math.pow(iq.s, -W[9]) * (Math.exp(W[10] * (1 - r)) - 1) * (g === 2 ? W[15] : 1) * (g === 4 ? W[16] : 1));
+  return { s: iqClamp(s, 0.1, 365), d: iqNextD(iq.d, g), last: now, reps: (iq.reps || 0) + 1, lapses: (iq.lapses || 0) + (g === 1 ? 1 : 0) };
+}
+// Stan modelu słowa; dla słów ćwiczonych wcześniej (przed trybem IQ) szacujemy go z dotychczasowych danych.
+function iqEnsure(card) {
+  if (!card) return null;
+  if (card.iq && card.iq.last) return card.iq;
+  var now = Date.now();
+  if (card.totalReviews > 0) {
+    var st = card.userStatus, iv = card.interval || 1;
+    var s = st === 'green' ? Math.max(iv, 3) : st === 'orange' ? Math.max(iv, 1) : 0.5;
+    var last = card.due ? card.due - iv * IQ_DAY : now - IQ_DAY;
+    return { s: s, d: st === 'red' ? 7 : st === 'orange' ? 6 : 5, last: Math.min(last, now), reps: card.totalReviews, lapses: 0 };
+  }
+  if (card.qTotal > 0) {
+    var acc = (card.qCorrect || 0) / card.qTotal;
+    return { s: acc >= 0.7 ? 2 : 0.5, d: 6, last: now - IQ_DAY * 0.5, reps: card.qTotal, lapses: 0 };
+  }
+  return null;
+}
+function iqPlan(words, srsData) {
+  var now = Date.now(), due = [], known = [], fresh = [];
+  words.forEach(function (w) {
+    var iq = iqEnsure(srsData[w.id]);
+    if (!iq) { fresh.push(w); return; }
+    var r = iqR((now - iq.last) / IQ_DAY, iq.s);
+    (r < IQ_RET ? due : known).push({ w: w, r: r, iq: iq });
+  });
+  due.sort(function (a, b) { return a.r - b.r; });
+  known.sort(function (a, b) { return a.r - b.r; });
+  return { due: due, known: known, fresh: fresh };
+}
+// Układa sesję: najpierw słowa, które zaczynasz zapominać (najsłabsza pamięć na początku), potem kilka nowych, a gdy nic nie jest do powtórki — krótka powtórka najsłabiej pamiętanych.
+function iqBuild(words, srsData, size) {
+  var plan = iqPlan(words, srsData), items;
+  var newMax = size > 30 ? 8 : Math.max(2, Math.min(8, Math.round(size * 0.3)));
+  if (plan.due.length > 40) newMax = 0; else if (plan.due.length > 25) newMax = Math.min(newMax, 1);
+  var dueW = plan.due.map(function (x) { return x.w; });
+  if (dueW.length >= size) items = dueW.slice(0, size);
+  else {
+    items = dueW.concat(plan.fresh.slice(0, Math.min(newMax, size - dueW.length)));
+    var minSession = Math.min(size, 8);
+    if (items.length < minSession) items = items.concat(plan.known.slice(0, minSession - items.length).map(function (x) { return x.w; }));
+  }
+  items.sort(function () { return Math.random() - .5; });
+  return { items: items, plan: plan };
+}
+function iqWhen(ms) {
+  var h = ms / 3600000;
+  if (h < 1) return 'za chwilę';
+  if (h < 24) return 'za ' + Math.round(h) + ' godz.';
+  var d = h / 24; return 'za ' + (d < 10 ? d.toFixed(1).replace('.0', '') : Math.round(d)) + ' dni';
+}
+function iqPanel(words, srsData) {
+  var h = React.createElement, plan = iqPlan(words, srsData);
+  var newMax = plan.due.length > 40 ? 0 : plan.due.length > 25 ? 1 : 8;
+  var seen = plan.due.concat(plan.known);
+  var avg = seen.length ? Math.round(seen.reduce(function (s, x) { return s + x.r; }, 0) / seen.length * 100) : null;
+  var next = null; var now = Date.now();
+  plan.known.forEach(function (x) { var at = x.iq.last + iqInterval(x.iq.s) * IQ_DAY; if (next === null || at < next) next = at; });
+  function box(v, label, col) { return h('div', { style: { background: 'var(--surface2)', borderRadius: 10, padding: '8px 6px', textAlign: 'center' } }, h('div', { style: { fontFamily: 'JetBrains Mono', fontSize: 18, fontWeight: 700, color: col } }, v), h('div', { style: { fontSize: 10, color: 'var(--muted)', marginTop: 2 } }, label)); }
+  return h('div', { style: { background: 'rgba(139,92,246,.08)', border: '1px solid rgba(139,92,246,.28)', borderRadius: 12, padding: '12px 14px', marginBottom: 14 } },
+    h('div', { style: { fontFamily: 'Syne', fontWeight: 700, fontSize: 14, marginBottom: 10 } }, '🧠 Tryb IQ — inteligentne powtórki'),
+    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, marginBottom: 10 } },
+      box(plan.due.length, 'do powtórki', plan.due.length ? '#f97316' : 'var(--muted)'),
+      box(Math.min(newMax, plan.fresh.length) + '/' + plan.fresh.length, 'nowe dziś', 'var(--eng)'),
+      box(plan.known.length, 'pewne (≥90%)', '#22c55e'),
+      box(avg === null ? '—' : avg + '%', 'średnia pamięć', '#a855f7')),
+    plan.due.length === 0 && plan.fresh.length === 0 && h('div', { style: { fontSize: 12, color: '#4ade80', marginBottom: 8 } }, '🎉 Na teraz wszystko powtórzone.' + (next ? ' Najbliższa powtórka ' + iqWhen(next - now) + '.' : '') + ' Sesja będzie krótką powtórką najsłabiej pamiętanych słów.'),
+    h('div', { style: { fontSize: 11, color: 'var(--muted)', lineHeight: 1.6 } },
+      'Apka szacuje, jak mocno pamiętasz każde słowo (krzywa zapominania, model FSRS). Do sesji trafiają słowa, które zaczynasz zapominać (pamięć poniżej 90%) — najsłabsze najpierw. Słowa, które znasz, wracają coraz rzadziej: po dniu, kilku dniach, tygodniach. Nowe wchodzą po kilka na sesję, a przy dużej zaległości wcale. Pomyłka = słowo wraca jeszcze w tej sesji. Każda odpowiedź w fiszkach i quizie uczy model. Podstawy: efekt rozłożenia w czasie (Cepeda i in., 2006), efekt testowania (Roediger i Karpicke, 2006), krzywa zapominania (Ebbinghaus).'));
+}
+
 function srsWordStats(card) {
   var t = (card && card.totalReviews || 0) + (card && card.qTotal || 0);
   var c = (card && card.correct || 0) + (card && card.qCorrect || 0);
@@ -8101,8 +8193,10 @@ function srsWordStats(card) {
 function srsRecordQuiz(wordId, ok) {
   var data = srsLoad();
   var card = Object.assign({}, data[wordId] || srsInit(wordId));
+  var prevIq = iqEnsure(card); // stan modelu sprzed tej odpowiedzi
   card.qTotal = (card.qTotal || 0) + 1;
   if (ok) card.qCorrect = (card.qCorrect || 0) + 1;
+  card.iq = iqReview(prevIq, ok ? 3 : 1, Date.now());
   data[wordId] = card;
   srsSave(data);
 }
@@ -8169,6 +8263,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
   var _m15 = useState(null), expandedSec = _m15[0], setExpandedSec = _m15[1];
   var _m16 = useState(null), expandedSecFilter = _m16[0], setExpandedSecFilter = _m16[1];
   var typingRef = useRef(null);
+  var iqReqRef = useRef({});
   // Helper: toggle działu w filterSecs
   function toggleSec(secId) {
     setFilterSecs(function(prev) {
@@ -8203,12 +8298,13 @@ var EngFlashcards = function EngFlashcards(_ref21) {
       if (filterStatus === 'orange' && st !== 'orange') return false;
       if (filterStatus === 'green' && st !== 'green') return false;
       if (filterStatus === 'new' && st !== 'new') return false;
-      if (deckType.length && deckType.indexOf(st) === -1) return false;
+      if (deckType.length && deckType.indexOf('iq') === -1 && deckType.indexOf(st) === -1) return false;
       return true;
     });
   }
   function buildDeck() {
     var pool = getFilteredPool();
+    if (deckType.indexOf('iq') !== -1) return iqBuild(pool, srsRef.current, deckLimit).items;
     // SRS sort: due first, then by ef ascending (trudniejsze najpierw)
     pool.sort(function(a,b) {
       var ca = srsRef.current[a.id], cb = srsRef.current[b.id];
@@ -8222,6 +8318,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
   }
 
   function startSession() {
+    iqReqRef.current = {};
     var d = buildDeck();
     // Wyznacz kierunek dla każdej karty z góry (naprawia błąd z direction='random')
     var dirs = d.map(function(_, i) {
@@ -8240,7 +8337,18 @@ var EngFlashcards = function EngFlashcards(_ref21) {
     updateSrs(w.id, rating); // zapisuje natychmiast przez ref
     var res = sessionResults.concat([{w:w, rating:rating, dir:cardDirs[idx]}]);
     setSessionResults(res);
-    if (idx+1 >= deck.length) {
+    var nd = deck;
+    if (deckType.indexOf('iq') !== -1 && rating <= 1) {
+      var rq = iqReqRef.current[w.id] || 0;
+      if (rq < 2) {
+        iqReqRef.current[w.id] = rq + 1;
+        var pos = Math.min(deck.length, idx + 4);
+        nd = deck.slice(); nd.splice(pos, 0, w);
+        var nc = cardDirs.slice(); nc.splice(pos, 0, cardDirs[idx]);
+        setDeck(nd); setCardDirs(nc);
+      }
+    }
+    if (idx+1 >= nd.length) {
       setPhase('result');
       return;
     }
@@ -8279,7 +8387,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
 
   // ── MENU ──
   if (phase==='menu') {
-    var availableCount = getFilteredPool().length; // bez limitu!
+    var availableCount = deckType.indexOf('iq') !== -1 ? iqBuild(getFilteredPool(), srsRef.current, 9999).items.length : getFilteredPool().length; // bez limitu!
     var statCards = [
       {label:'Wszystkie',val:stats.total,color:'var(--eng)'},
       {label:'Nie umiem',val:stats.red||0,color:'#ef4444'},
@@ -8447,9 +8555,9 @@ var EngFlashcards = function EngFlashcards(_ref21) {
         React.createElement('div',{style:{marginBottom:14}},
           React.createElement('div',{style:{fontSize:12,color:'var(--muted)',marginBottom:8,fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Zestaw (możesz zaznaczyć kilka)'),
           React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
-            [{id:'all',label:'Wszystkie',dot:null},{id:'red',label:'Nie umiem',dot:'#ef4444'},{id:'orange',label:'Uczę się',dot:'#f97316'},{id:'green',label:'Umiem',dot:'#22c55e'},{id:'new',label:'Nowe (jeszcze niećwiczone)',dot:'#6b7280'}].map(function(d) {
+            [{id:'all',label:'Wszystkie',dot:null},{id:'iq',label:'🧠 Tryb IQ',dot:null},{id:'red',label:'Nie umiem',dot:'#ef4444'},{id:'orange',label:'Uczę się',dot:'#f97316'},{id:'green',label:'Umiem',dot:'#22c55e'},{id:'new',label:'Nowe (jeszcze niećwiczone)',dot:'#6b7280'}].map(function(d) {
               var a=d.id==='all'?deckType.length===0:deckType.indexOf(d.id)!==-1;
-              return React.createElement('button',{key:d.id,onClick:function(){setDeckType(d.id==='all'?[]:(deckType.indexOf(d.id)!==-1?deckType.filter(function(x){return x!==d.id;}):deckType.concat([d.id])));},style:{
+              return React.createElement('button',{key:d.id,onClick:function(){setDeckType(d.id==='all'?[]:(d.id==='iq'?(deckType.indexOf('iq')!==-1?[]:['iq']):(function(){var b=deckType.filter(function(x){return x!=='iq';});return b.indexOf(d.id)!==-1?b.filter(function(x){return x!==d.id;}):b.concat([d.id]);})()));},style:{
                 padding:'7px 14px',borderRadius:8,border:'1px solid '+(a?'var(--eng)':'var(--border)'),
                 background:a?'rgba(59,130,246,.13)':'transparent',color:a?'var(--eng)':'var(--muted)',
                 cursor:'pointer',fontSize:12,fontFamily:'Outfit,sans-serif',
@@ -8461,6 +8569,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
             })
           )
         ),
+        deckType.indexOf('iq') !== -1 && iqPanel(getFilteredPool(), srsRef.current),
         // Działy – multi-select
         sections.length>1 && React.createElement('div',{style:{marginBottom:14}},
           React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:8}},
@@ -8528,7 +8637,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
             border:'none',padding:'13px',borderRadius:12,fontSize:15,fontWeight:600,
             cursor:availableCount>0?'pointer':'not-allowed',width:'100%',fontFamily:'Outfit,sans-serif'
           }
-        },'▶ Start – '+Math.min(deckLimit,availableCount)+' fiszek')
+        },'▶ Start – '+(deckType.indexOf('iq')!==-1?iqBuild(getFilteredPool(),srsRef.current,deckLimit).items.length:Math.min(deckLimit,availableCount))+' fiszek')
       )
     );
   }
@@ -8571,7 +8680,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
         React.createElement('div',{style:{fontFamily:'Syne,sans-serif',fontSize:26,fontWeight:700,color:flipped?'var(--eng)':'var(--text)',transition:'color .25s'}},flipped?back:front),
         React.createElement('div',{style:{fontSize:11,color:'var(--muted)',marginTop:10}},w.secName),
         !flipped && React.createElement('div',{style:{fontSize:11,color:'var(--muted)',marginTop:16,opacity:.6}},'Kliknij aby odkryć →'),
-        (function(){ var ws=srsWordStats(c); return ws.total>0 && React.createElement('div',{style:{fontSize:11,color:ws.pct>=80?'#22c55e':ws.pct>=50?'#f59e0b':'#ef4444',marginTop:12}},'Odpowiadałeś '+ws.total+'× · skuteczność '+ws.pct+'%'); })()
+        (function(){ var ws=srsWordStats(c); return ws.total>0 && React.createElement('div',{style:{fontSize:11,color:ws.pct>=80?'#22c55e':ws.pct>=50?'#f59e0b':'#ef4444',marginTop:12}},'Odpowiadałeś '+ws.total+'× · skuteczność '+ws.pct+'%'+(function(){var iq=iqEnsure(c); return iq?' · w pamięci ~'+Math.round(iqR((Date.now()-iq.last)/IQ_DAY,iq.s)*100)+'%':'';})()); })()
       ),
       // Ocena / Odkryj
       flipped ? React.createElement('div',null,
@@ -8752,6 +8861,7 @@ var EngQuiz = function EngQuiz(_ref23) {
   var _q10 = useState(''), qTyping = _q10[0], setQTyping = _q10[1];
   var _q11 = useState(null), qTypingResult = _q11[0], setQTypingResult = _q11[1];
   var qInputRef = useRef(null);
+  var qIqRef = useRef(false), qReq = useRef({});
 
   var sections = React.useMemo(function() {
     return (wordsData||[]).filter(function(s){ return s.words&&s.words.some(function(w){return w.pl&&w.en;}); });
@@ -8760,38 +8870,53 @@ var EngQuiz = function EngQuiz(_ref23) {
   function buildQuizDeck() {
     var srsData = srsLoad();
     var pool = qSec.length===0 ? allWords : allWords.filter(function(w){return qSec.indexOf(w.secId)!==-1;});
-    if (qDeckType.length) {
-      pool = pool.filter(function(w) {
-        var c = srsData[w.id];
-        var st = srsGetStatus(c);
-        return qDeckType.indexOf(st) !== -1;
-      });
+    var base = pool;
+    if (qDeckType.indexOf('iq') !== -1) {
+      pool = iqBuild(pool, srsData, qCount).items;
+    } else {
+      if (qDeckType.length) {
+        pool = pool.filter(function(w) {
+          var c = srsData[w.id];
+          var st = srsGetStatus(c);
+          return qDeckType.indexOf(st) !== -1;
+        });
+      }
+      pool = pool.sort(function(){return Math.random()-.5;}).slice(0, qCount);
     }
-    pool = pool.sort(function(){return Math.random()-.5;}).slice(0, qCount);
     return pool.map(function(w) {
       var isTyping = qMode==='typing' || (qMode==='mixed' && Math.random()>.5);
       var dir = qDir==='random'?(Math.random()>.5?'pl2en':'en2pl'):qDir;
       var question = dir==='pl2en'?w.pl:w.en;
       var correct = dir==='pl2en'?w.en:w.pl;
       // Generuj dystraktorów
-      var others = pool.filter(function(x){return x.id!==w.id;}).sort(function(){return Math.random()-.5;}).slice(0,3);
+      var others = base.filter(function(x){return x.id!==w.id;}).sort(function(){return Math.random()-.5;}).slice(0,3);
       var opts = [correct].concat(others.map(function(x){return dir==='pl2en'?x.en:x.pl;})).sort(function(){return Math.random()-.5;});
       return { w, question, correct, opts, correctIdx:opts.indexOf(correct), dir, typing:isTyping };
     });
   }
 
   function startQuiz() {
+    qIqRef.current = qDeckType.indexOf('iq') !== -1; qReq.current = {};
     var d = buildQuizDeck();
     setQDeck(d); setQIdx(0); setQSelected(null); setQAnswered(false); setQResults([]);
     setQTyping(''); setQTypingResult(null); setQPhase('quiz');
     if (d[0]&&d[0].typing) setTimeout(function(){ if(qInputRef.current) qInputRef.current.focus(); },150);
   }
 
+  function iqRequeue(cur) {
+    if (!qIqRef.current) return;
+    var n = qReq.current[cur.w.id] || 0; if (n >= 2) return;
+    qReq.current[cur.w.id] = n + 1;
+    var opts = cur.opts.slice().sort(function(){return Math.random()-.5;});
+    var item = Object.assign({}, cur, {opts:opts, correctIdx:opts.indexOf(cur.correct)});
+    setQDeck(function(prev){ var a = prev.slice(); a.splice(Math.min(a.length, qIdx+4), 0, item); return a; });
+  }
   function handleMulti(i) {
     if (qAnswered) return;
     setQSelected(i); setQAnswered(true);
     var cur = qDeck[qIdx];
     srsRecordQuiz(cur.w.id, i===cur.correctIdx);
+    if (i!==cur.correctIdx) iqRequeue(cur);
     setQResults(qResults.concat([{w:cur.w, question:cur.question, correct:cur.correct, given:cur.opts[i], ok:i===cur.correctIdx, typing:false}]));
   }
 
@@ -8802,6 +8927,7 @@ var EngQuiz = function EngQuiz(_ref23) {
     var ok = input===exp || (exp.includes(input)&&input.length>=exp.length-2);
     setQTypingResult(ok?'ok':'err'); setQAnswered(true);
     srsRecordQuiz(cur.w.id, ok);
+    if (!ok) iqRequeue(cur);
     setQResults(qResults.concat([{w:cur.w, question:cur.question, correct:cur.correct, given:qTyping, ok, typing:true}]));
   }
 
@@ -8819,7 +8945,8 @@ var EngQuiz = function EngQuiz(_ref23) {
   if (qPhase==='menu') {
     var srsData2 = srsLoad();
     var pool2 = qSec.length===0 ? allWords : allWords.filter(function(w){return qSec.indexOf(w.secId)!==-1;});
-    if (qDeckType.length) {
+    var base2 = pool2;
+    if (qDeckType.indexOf('iq') !== -1) { pool2 = iqBuild(pool2, srsData2, 9999).items; } else if (qDeckType.length) {
       pool2 = pool2.filter(function(w) {
         var c = srsData2[w.id];
         var st = srsGetStatus(c);
@@ -8878,9 +9005,9 @@ var EngQuiz = function EngQuiz(_ref23) {
       React.createElement('div',{style:{marginBottom:14}},
         React.createElement('div',{style:{fontSize:12,color:'var(--muted)',marginBottom:8,fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Zestaw (możesz zaznaczyć kilka)'),
         React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
-          [{id:'all',label:'Wszystkie',dot:null},{id:'red',label:'Nie umiem',dot:'#ef4444'},{id:'orange',label:'Uczę się',dot:'#f97316'},{id:'green',label:'Umiem',dot:'#22c55e'},{id:'new',label:'Nowe (jeszcze niećwiczone)',dot:'#6b7280'}].map(function(d) {
+          [{id:'all',label:'Wszystkie',dot:null},{id:'iq',label:'🧠 Tryb IQ',dot:null},{id:'red',label:'Nie umiem',dot:'#ef4444'},{id:'orange',label:'Uczę się',dot:'#f97316'},{id:'green',label:'Umiem',dot:'#22c55e'},{id:'new',label:'Nowe (jeszcze niećwiczone)',dot:'#6b7280'}].map(function(d) {
             var a=d.id==='all'?qDeckType.length===0:qDeckType.indexOf(d.id)!==-1;
-            return React.createElement('button',{key:d.id,onClick:function(){setQDeckType(d.id==='all'?[]:(qDeckType.indexOf(d.id)!==-1?qDeckType.filter(function(x){return x!==d.id;}):qDeckType.concat([d.id])));},style:{
+            return React.createElement('button',{key:d.id,onClick:function(){setQDeckType(d.id==='all'?[]:(d.id==='iq'?(qDeckType.indexOf('iq')!==-1?[]:['iq']):(function(){var b=qDeckType.filter(function(x){return x!=='iq';});return b.indexOf(d.id)!==-1?b.filter(function(x){return x!==d.id;}):b.concat([d.id]);})()));},style:{
               padding:'7px 14px',borderRadius:8,border:'1px solid '+(a?'var(--eng)':'var(--border)'),
               background:a?'rgba(59,130,246,.13)':'transparent',color:a?'var(--eng)':'var(--muted)',
               cursor:'pointer',fontSize:12,fontFamily:'Outfit,sans-serif',
@@ -8892,6 +9019,7 @@ var EngQuiz = function EngQuiz(_ref23) {
           })
         )
       ),
+      qDeckType.indexOf('iq') !== -1 && iqPanel(base2, srsData2),
       React.createElement('div',{style:{marginBottom:20}},
         React.createElement('div',{style:{display:'flex',justifyContent:'space-between',marginBottom:8}},
           React.createElement('span',{style:{fontSize:12,color:'var(--muted)',fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Liczba pytań'),
@@ -8900,9 +9028,9 @@ var EngQuiz = function EngQuiz(_ref23) {
         React.createElement('input',{type:'range',min:5,max:Math.max(5,pool2.length),step:1,value:Math.min(qCount,pool2.length),
           onChange:function(e){setQCount(Number(e.target.value));},style:{width:'100%'}})
       ),
-      React.createElement('button',{onClick:startQuiz,disabled:pool2.length<2,style:{
-        background:pool2.length>=2?'var(--eng)':'var(--surface3)',color:pool2.length>=2?'#fff':'var(--muted)',
-        border:'none',padding:'13px',borderRadius:12,fontSize:15,fontWeight:600,cursor:pool2.length>=2?'pointer':'not-allowed',
+      React.createElement('button',{onClick:startQuiz,disabled:pool2.length<1,style:{
+        background:pool2.length>=1?'var(--eng)':'var(--surface3)',color:pool2.length>=1?'#fff':'var(--muted)',
+        border:'none',padding:'13px',borderRadius:12,fontSize:15,fontWeight:600,cursor:pool2.length>=1?'pointer':'not-allowed',
         width:'100%',fontFamily:'Outfit,sans-serif'
       }},'▶ Start quizu')
     );
