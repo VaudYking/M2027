@@ -1318,6 +1318,35 @@ var INITIAL_SUBJECTS = {
       quiz: [],
       idioms: []
     }
+  },
+  sql: {
+    id: 'sql',
+    name: 'SQL',
+    color: 'var(--gold)',
+    colorDim: 'var(--surface)',
+    colorGlow: 'var(--surface2)',
+    icon: '🗂',
+    level: 1,
+    xp: 0,
+    sections: [],
+    sqlData: {
+      words: [
+        {id:'sq_zw',name:'📜 Historia – Zimna wojna',words:[
+          {id:"sq_zw_1",pl:"Żelazna kurtyna",en:"1946 – podział Europy na demokratyczny Zachód i komunistyczny Wschód"},
+          {id:"sq_zw_2",pl:"RFN",en:"1949 – Niemcy Demokratyczne (zachodnie)"},
+          {id:"sq_zw_3",pl:"NRD",en:"1949 – Niemcy Komunistyczne (wschodnie)"},
+          {id:"sq_zw_4",pl:"Powstanie NATO",en:"1949 – powstanie NATO"},
+          {id:"sq_zw_5",pl:"Rywalizacja w kosmosie",en:"1969 – USA: Armstrong ląduje na Księżycu"},
+          {id:"sq_zw_6",pl:"Dekolonizacja",en:"1960 – kolonie Afryki odzyskały niepodległość"},
+          {id:"sq_zw_7",pl:"Doktryna Trumana",en:"1947 – USA pomaga państwom zagrożonym komunizmem"},
+          {id:"sq_zw_8",pl:"Plan Marshalla",en:"1947 – USA pomaga zniszczonej Europie"},
+          {id:"sq_zw_9",pl:"Blokada Berlina",en:"1948 – Stalin zablokował Berlin Zachodni, USA dostarcza samolotami jedzenie"},
+          {id:"sq_zw_10",pl:"Układ Warszawski",en:"1955 – sojusz wojskowy państw komunistycznych"},
+          {id:"sq_zw_11",pl:"Kryzys kubański",en:"1962 – ZSRR umieściło rakiety na Kubie"},
+          {id:"sq_zw_12",pl:"Wielki skok",en:"Kampania Mao Zedonga w Chinach, która doprowadza do głodu"}
+        ]}
+      ]
+    }
   }
 };
 
@@ -1858,7 +1887,7 @@ function calcSubjectProgress(subject) {
   return Math.round(total / units.length);
 }
 function calcOverallProgress(subjects) {
-  var vals = Object.values(subjects).map(function (s) {
+  var vals = Object.values(subjects).filter(function (s) { return s.id !== 'sql'; }).map(function (s) {
     return calcSubjectProgress(s);
   });
   return Math.round(vals.reduce(function (a, b) {
@@ -6573,7 +6602,7 @@ var EngWordsInner = function EngWordsInner(_ref14) {
       fontFamily: 'Syne',
       fontSize: 18
     }
-  }, "\uD83D\uDCDA S\u0142\xF3wka"), /*#__PURE__*/React.createElement("button", {
+  }, lbl(_ref14.labels, 'wordsTitle', "\uD83D\uDCDA S\u0142\xF3wka")), /*#__PURE__*/React.createElement("button", {
     className: "btn btn-ghost",
     style: {
       fontSize: 12
@@ -6586,8 +6615,8 @@ var EngWordsInner = function EngWordsInner(_ref14) {
     size: 13
   }), " Dodaj nowy dzia\u0142")), /*#__PURE__*/React.createElement("div", {style:{display:"flex",gap:4,background:"var(--surface2)",border:"1px solid var(--border)",borderRadius:8,padding:"3px",marginBottom:12}},
     React.createElement("button",{onClick:function(){setHideCol("none");},style:{padding:"4px 12px",borderRadius:6,border:"none",cursor:"pointer",fontSize:11,fontFamily:"Outfit,sans-serif",background:hideCol==="none"?"var(--eng)":"transparent",color:hideCol==="none"?"#fff":"var(--muted)",fontWeight:hideCol==="none"?600:400}},"Pokaż wszystko"),
-    React.createElement("button",{onClick:function(){setHideCol("pl");},style:{padding:"4px 12px",borderRadius:6,border:"none",cursor:"pointer",fontSize:11,fontFamily:"Outfit,sans-serif",background:hideCol==="pl"?"var(--eng)":"transparent",color:hideCol==="pl"?"#fff":"var(--muted)",fontWeight:hideCol==="pl"?600:400}},"🇵🇱 Zakryj PL"),
-    React.createElement("button",{onClick:function(){setHideCol("en");},style:{padding:"4px 12px",borderRadius:6,border:"none",cursor:"pointer",fontSize:11,fontFamily:"Outfit,sans-serif",background:hideCol==="en"?"var(--eng)":"transparent",color:hideCol==="en"?"#fff":"var(--muted)",fontWeight:hideCol==="en"?600:400}},"🇬🇧 Zakryj EN")
+    React.createElement("button",{onClick:function(){setHideCol("pl");},style:{padding:"4px 12px",borderRadius:6,border:"none",cursor:"pointer",fontSize:11,fontFamily:"Outfit,sans-serif",background:hideCol==="pl"?"var(--eng)":"transparent",color:hideCol==="pl"?"#fff":"var(--muted)",fontWeight:hideCol==="pl"?600:400}},lbl(_ref14.labels, 'hideA', "🇵🇱 Zakryj PL")),
+    React.createElement("button",{onClick:function(){setHideCol("en");},style:{padding:"4px 12px",borderRadius:6,border:"none",cursor:"pointer",fontSize:11,fontFamily:"Outfit,sans-serif",background:hideCol==="en"?"var(--eng)":"transparent",color:hideCol==="en"?"#fff":"var(--muted)",fontWeight:hideCol==="en"?600:400}},lbl(_ref14.labels, 'hideB', "🇬🇧 Zakryj EN"))
   ), addingSec && /*#__PURE__*/React.createElement("div", {
     style: {
       display: 'flex',
@@ -6760,7 +6789,7 @@ var EngWordsInner = function EngWordsInner(_ref14) {
         textTransform: 'uppercase',
         letterSpacing: '.05em'
       }
-    }, "Polski"), /*#__PURE__*/React.createElement("span", {
+    }, lbl(_ref14.labels, 'colFront', "Polski")), /*#__PURE__*/React.createElement("span", {
       style: {
         fontSize: 11,
         color: 'var(--muted)',
@@ -6768,7 +6797,7 @@ var EngWordsInner = function EngWordsInner(_ref14) {
         textTransform: 'uppercase',
         letterSpacing: '.05em'
       }
-    }, "Angielski"), /*#__PURE__*/React.createElement("span", {
+    }, lbl(_ref14.labels, 'colBack', "Angielski")), /*#__PURE__*/React.createElement("span", {
       style: {
         fontSize: 11,
         color: 'var(--muted)',
@@ -6789,7 +6818,7 @@ var EngWordsInner = function EngWordsInner(_ref14) {
         onChange: function onChange(e) {
           return updateWord(sec.id, w.id, 'pl', e.target.value);
         },
-        placeholder: "polskie s\u0142owo...",
+        placeholder: lbl(_ref14.labels, 'phFront', "polskie s\u0142owo..."),
         style: {
           fontSize: 13,
           borderColor: w.status === 'red' ? '#ef4444' : w.status === 'orange' ? '#f97316' : w.status === 'green' ? '#22c55e' : 'var(--border)',
@@ -6801,7 +6830,7 @@ var EngWordsInner = function EngWordsInner(_ref14) {
         onChange: function onChange(e) {
           return updateWord(sec.id, w.id, 'en', e.target.value);
         },
-        placeholder: "english word...",
+        placeholder: lbl(_ref14.labels, 'phBack', "english word..."),
         style: {
           fontSize: 13,
           borderColor: w.status === 'red' ? '#ef4444' : w.status === 'orange' ? '#f97316' : w.status === 'green' ? '#22c55e' : 'var(--border)',
@@ -6931,7 +6960,7 @@ var EngWords = (function () {
   function Panel(p) {
     var sections = p.sections || [];
     var a = React.useState(''), text = a[0], setText = a[1];
-    var b = React.useState('auto'), order = b[0], setOrder = b[1];
+    var b = React.useState(p.defaultOrder || 'auto'), order = b[0], setOrder = b[1];
     var c = React.useState('__new__'), unT = c[0], setUnT = c[1];
     var d = React.useState('Słowa z importu'), unName = d[0], setUnName = d[1];
     var parsed = React.useMemo(function () { return parseWordImport(text, order); }, [text, order]);
@@ -6977,8 +7006,8 @@ var EngWords = (function () {
           h('input', { ref: fileRef, type: 'file', accept: '.txt,.csv,.tsv,text/plain', style: { display: 'none' }, onChange: onFile }),
           h('select', { value: order, onChange: function (e) { setOrder(e.target.value); }, style: { width: 'auto', fontSize: 12 } },
             h('option', { value: 'auto' }, 'Kolejność kolumn: automatycznie'),
-            h('option', { value: 'enpl' }, 'Angielski | Polski'),
-            h('option', { value: 'plen' }, 'Polski | Angielski'))),
+            h('option', { value: 'enpl' }, lbl(p.labels, 'impB', 'Angielski | Polski')),
+            h('option', { value: 'plen' }, lbl(p.labels, 'impA', 'Polski | Angielski')))),
         total > 0 && h('div', { style: { background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 10, padding: '10px 12px', marginBottom: 10, maxHeight: 170, overflowY: 'auto', fontSize: 12 } },
           h('div', { style: { color: 'var(--eng)', fontWeight: 700, marginBottom: 6 } }, 'Wykryto ' + total + ' słów w ' + parsed.length + ' dz.'),
           parsed.map(function (s, i) {
@@ -7007,7 +7036,7 @@ var EngWords = (function () {
         msg && h('span', { style: { fontSize: 12, color: '#4ade80' } }, msg),
         h('button', { className: 'btn btn-primary', style: { fontSize: 12 }, onClick: function () { setOpen(true); setMsg(null); } }, '📥 Importuj listę słów')),
       open && h(Panel, {
-        sections: props.data || [],
+        sections: props.data || [], labels: props.labels, defaultOrder: props.labels && props.labels.importOrder,
         onClose: function () { setOpen(false); },
         onApply: function (updated, added, skipped) {
           props.onChange(updated); setK(k + 1); setOpen(false);
@@ -8184,6 +8213,7 @@ function iqPanel(words, srsData) {
       'Apka szacuje, jak mocno pamiętasz każde słowo (krzywa zapominania, model FSRS). Do sesji trafiają słowa, które zaczynasz zapominać (pamięć poniżej 90%) — najsłabsze najpierw. Słowa, które znasz, wracają coraz rzadziej: po dniu, kilku dniach, tygodniach. Nowe wchodzą po kilka na sesję, a przy dużej zaległości wcale. Pomyłka = słowo wraca jeszcze w tej sesji. Każda odpowiedź w fiszkach i quizie uczy model. Podstawy: efekt rozłożenia w czasie (Cepeda i in., 2006), efekt testowania (Roediger i Karpicke, 2006), krzywa zapominania (Ebbinghaus).'));
 }
 
+function lbl(LB, k, d) { return LB && LB[k] != null ? LB[k] : d; }
 function logWordAnswer(w, ok, src, type, deckArr) {
   if (!window.M2027_logAnswer) return;
   var z = deckArr.indexOf('iq') !== -1 ? 'iq' : deckArr.length === 0 ? 'all' : deckArr.length === 1 ? deckArr[0] : 'mix';
@@ -8388,7 +8418,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
 
   if (allWords.length===0) return React.createElement('div',{style:{textAlign:'center',padding:'40px 0',color:'var(--muted)'}},
     React.createElement('div',{style:{fontSize:48,marginBottom:12}},'🃏'),
-    React.createElement('p',null,'Najpierw dodaj słówka w zakładce ',React.createElement('strong',null,'Słowa'),'!')
+    React.createElement('p',null,lbl(_ref21.labels,'emptyA','Najpierw dodaj słówka w zakładce '),React.createElement('strong',null,lbl(_ref21.labels,'emptyB','Słowa')),'!')
   );
 
   // ── MENU ──
@@ -8547,7 +8577,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
         React.createElement('div',{style:{marginBottom:14}},
           React.createElement('div',{style:{fontSize:12,color:'var(--muted)',marginBottom:8,fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Kierunek'),
           React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
-            [{id:'pl2en',label:'🇵🇱→🇬🇧 PL→EN'},{id:'en2pl',label:'🇬🇧→🇵🇱 EN→PL'},{id:'random',label:'🔀 Losowo'}].map(function(d) {
+            [{id:'pl2en',label:lbl(_ref21.labels,'dirA','🇵🇱→🇬🇧 PL→EN')},{id:'en2pl',label:lbl(_ref21.labels,'dirB','🇬🇧→🇵🇱 EN→PL')},{id:'random',label:'🔀 Losowo'}].map(function(d) {
               var a=direction===d.id;
               return React.createElement('button',{key:d.id,onClick:function(){setDirection(d.id);},style:{
                 padding:'7px 14px',borderRadius:8,border:'1px solid '+(a?'var(--eng)':'var(--border)'),
@@ -8681,7 +8711,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
         border:'1px solid '+(flipped?'var(--eng)':'var(--border)'),transition:'all .25s'
       }},
         React.createElement('div',{style:{fontSize:11,color:'var(--muted)',marginBottom:10,textTransform:'uppercase',letterSpacing:'.08em'}},
-          flipped?(dir==='pl2en'?'🇬🇧 Angielski':'🇵🇱 Polski'):(dir==='pl2en'?'🇵🇱 Polski':'🇬🇧 Angielski')
+          flipped?(dir==='pl2en'?lbl(_ref21.labels,'back','🇬🇧 Angielski'):lbl(_ref21.labels,'front','🇵🇱 Polski')):(dir==='pl2en'?lbl(_ref21.labels,'front','🇵🇱 Polski'):lbl(_ref21.labels,'back','🇬🇧 Angielski'))
         ),
         React.createElement('div',{style:{fontFamily:'Syne,sans-serif',fontSize:26,fontWeight:700,color:flipped?'var(--eng)':'var(--text)',transition:'color .25s'}},flipped?back:front),
         React.createElement('div',{style:{fontSize:11,color:'var(--muted)',marginTop:10}},w.secName),
@@ -8734,7 +8764,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
       ),
       React.createElement('div',{style:{minHeight:120,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',textAlign:'center',padding:'28px 24px',marginBottom:16,borderRadius:16,background:'var(--surface2)',border:'1px solid var(--border)'}},
         React.createElement('div',{style:{fontSize:11,color:'var(--muted)',marginBottom:8,textTransform:'uppercase',letterSpacing:'.08em'}},
-          dirt==='pl2en'?'🇵🇱 Polski → przetłumacz na angielski':'🇬🇧 Angielski → przetłumacz na polski'
+          dirt==='pl2en'?lbl(_ref21.labels,'askA','🇵🇱 Polski → przetłumacz na angielski'):lbl(_ref21.labels,'askB','🇬🇧 Angielski → przetłumacz na polski')
         ),
         React.createElement('div',{style:{fontFamily:'Syne,sans-serif',fontSize:28,fontWeight:700,color:'var(--text)'}},frontt),
         React.createElement('div',{style:{fontSize:11,color:'var(--muted)',marginTop:8}},wt.secName)
@@ -8962,8 +8992,8 @@ var EngQuiz = function EngQuiz(_ref23) {
       });
     }
     return React.createElement('div',null,
-      React.createElement('h3',{style:{fontFamily:'Syne,sans-serif',fontSize:18,marginBottom:4}},'🎯 Quiz słówek'),
-      React.createElement('p',{style:{color:'var(--muted)',fontSize:13,marginBottom:20}},'Quiz generowany automatycznie z Twoich słówek. Wybierz ustawienia.'),
+      React.createElement('h3',{style:{fontFamily:'Syne,sans-serif',fontSize:18,marginBottom:4}},lbl(_ref23.labels,'quizTitle','🎯 Quiz słówek')),
+      React.createElement('p',{style:{color:'var(--muted)',fontSize:13,marginBottom:20}},lbl(_ref23.labels,'quizDesc','Quiz generowany automatycznie z Twoich słówek. Wybierz ustawienia.')),
       React.createElement('div',{style:{marginBottom:14}},
         React.createElement('div',{style:{fontSize:12,color:'var(--muted)',marginBottom:8,fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Tryb odpowiedzi'),
         React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:8}},
@@ -8982,7 +9012,7 @@ var EngQuiz = function EngQuiz(_ref23) {
       React.createElement('div',{style:{marginBottom:14}},
         React.createElement('div',{style:{fontSize:12,color:'var(--muted)',marginBottom:8,fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Kierunek'),
         React.createElement('div',{style:{display:'flex',gap:8,flexWrap:'wrap'}},
-          [{id:'pl2en',label:'🇵🇱→🇬🇧 PL→EN'},{id:'en2pl',label:'🇬🇧→🇵🇱 EN→PL'},{id:'random',label:'🔀 Losowo'}].map(function(d) {
+          [{id:'pl2en',label:lbl(_ref23.labels,'dirA','🇵🇱→🇬🇧 PL→EN')},{id:'en2pl',label:lbl(_ref23.labels,'dirB','🇬🇧→🇵🇱 EN→PL')},{id:'random',label:'🔀 Losowo'}].map(function(d) {
             var a=qDir===d.id;
             return React.createElement('button',{key:d.id,onClick:function(){setQDir(d.id);},style:{
               padding:'7px 14px',borderRadius:8,border:'1px solid '+(a?'var(--eng)':'var(--border)'),
@@ -9058,7 +9088,7 @@ var EngQuiz = function EngQuiz(_ref23) {
       ),
       React.createElement('div',{style:{background:'var(--surface2)',border:'1px solid var(--border)',borderRadius:14,padding:'24px 20px',marginBottom:16,textAlign:'center'}},
         React.createElement('div',{style:{fontSize:11,color:'var(--muted)',marginBottom:8}},
-          cur.dir==='pl2en'?'🇵🇱 Przetłumacz na angielski':'🇬🇧 Przetłumacz na polski'
+          cur.dir==='pl2en'?lbl(_ref23.labels,'qAskA','🇵🇱 Przetłumacz na angielski'):lbl(_ref23.labels,'qAskB','🇬🇧 Przetłumacz na polski')
         ),
         React.createElement('div',{style:{fontFamily:'Syne,sans-serif',fontSize:24,fontWeight:700,color:'var(--text)'}},(cur.question)),
         React.createElement('div',{style:{fontSize:11,color:'var(--muted)',marginTop:6}},(cur.w.secName))
@@ -12118,7 +12148,7 @@ var Dashboard = function Dashboard(_ref28) {
   var subjects = _ref28.subjects,
     tracker = _ref28.tracker;
   var overall = calcOverallProgress(subjects);
-  var subList = Object.values(subjects);
+  var subList = Object.values(subjects).filter(function (s) { return s.id !== 'sql'; });
   var daysUntilMatura = function daysUntilMatura() {
     var matura = new Date('2027-05-04');
     var now = new Date();
@@ -14306,7 +14336,7 @@ function exportToTxt(subjects, tracker) {
   lines.push("Og\xF3lny post\u0119p: ".concat(overall, "%"));
   lines.push("Streak: ".concat(tracker.streak, " dni | Minuty dzisiaj: ").concat(tracker.todayMinutes));
   lines.push('');
-  Object.values(subjects).forEach(function (sub) {
+  Object.values(subjects).filter(function (s) { return s.id !== 'sql'; }).forEach(function (sub) {
     var p = calcSubjectProgress(sub);
     lines.push("\u2550\u2550\u2550 ".concat(sub.name, " (").concat(p, "%) \u2550\u2550\u2550"));
     sub.sections.forEach(function (s) {
@@ -15625,6 +15655,40 @@ var CheckView = function CheckView() {
 };
 
 
+// ─── SQL: dodatkowe przedmioty (historia itd.) — własne zestawy, fiszki i quiz, bez wpływu na postęp matury ───
+var SQL_LABELS = {
+  colFront: 'Hasło / pytanie', colBack: 'Odpowiedź / opis', phFront: 'hasło lub pytanie…', phBack: 'odpowiedź / opis…',
+  front: '📖 Hasło', back: '💡 Odpowiedź', dirA: '📖 hasło → odpowiedź', dirB: '💡 odpowiedź → hasło',
+  askA: '📖 Hasło → podaj odpowiedź', askB: '💡 Opis → podaj hasło', qAskA: '📖 Podaj odpowiedź', qAskB: '💡 Podaj hasło',
+  quizTitle: '🎯 Quiz', quizDesc: 'Quiz generowany automatycznie z Twoich zestawów. Wybierz ustawienia.',
+  emptyA: 'Najpierw dodaj hasła w zakładce ', emptyB: 'Zestawy', importOrder: 'plen', impA: 'Hasło | Odpowiedź', impB: 'Odpowiedź | Hasło',
+  wordsTitle: '🗂 Zestawy', hideA: '📖 Zakryj hasło', hideB: '💡 Zakryj odpowiedź'
+};
+var SqlView = function SqlView(props) {
+  var h = React.createElement, subject = props.subject;
+  var data = subject.sqlData || { words: [] };
+  var s1 = React.useState('sets'), tab = s1[0], setTab = s1[1];
+  function updWords(words) { props.onUpdate(Object.assign({}, subject, { sqlData: Object.assign({}, data, { words: words }) })); }
+  var total = (data.words || []).reduce(function (n, s) { return n + (s.words || []).length; }, 0);
+  var tabs = [['sets', '🗂 Zestawy'], ['flash', '🃏 Fiszki'], ['quiz', '🎯 Quiz']];
+  return h('div', { className: 'fade-in' },
+    h('div', { className: 'card', style: { marginBottom: 16 } },
+      h('h2', { style: { fontFamily: 'Syne', fontSize: 24, marginBottom: 4 } }, 'SQL'),
+      h('p', { style: { color: 'var(--muted)', fontSize: 13, lineHeight: 1.5 } }, 'Pozostałe przedmioty (np. historia): własne zestawy haseł i odpowiedzi do fiszek i quizów, z trybem 🧠 IQ i statystykami jak w angielskim. Nie wpływa na procent postępu przed maturą. ' + (data.words || []).length + ' zestawów · ' + total + ' pozycji.')),
+    h('div', { style: { display: 'flex', gap: 4, background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 12, padding: 4, marginBottom: 20 } }, tabs.map(function (t) {
+      return h('button', { key: t[0], onClick: function () { setTab(t[0]); }, style: { flex: 1, padding: '10px 8px', borderRadius: 9, fontFamily: 'Syne', fontSize: 13, fontWeight: 600, cursor: 'pointer', border: 'none', background: tab === t[0] ? 'var(--eng)' : 'transparent', color: tab === t[0] ? '#fff' : 'var(--muted)' } }, t[1]);
+    })),
+    h('div', { key: tab, className: 'fade-in' },
+      tab === 'sets' && h(EngWords, { data: data.words, topics: [], labels: SQL_LABELS, onChange: updWords }),
+      tab === 'flash' && h(EngFlashcards, {
+        wordsData: data.words, labels: SQL_LABELS,
+        onWordStatusChange: function (secId, wId, status) {
+          updWords((data.words || []).map(function (s) { return s.id === secId ? Object.assign({}, s, { words: (s.words || []).map(function (w) { return w.id === wId ? Object.assign({}, w, { status: status }) : w; }) }) : s; }));
+        }
+      }),
+      tab === 'quiz' && h(EngQuiz, { data: [], onChange: function () {}, wordsData: data.words, labels: SQL_LABELS })));
+};
+
 function App() {
   var initState = function initState() {
     var saved = loadData();
@@ -15983,6 +16047,10 @@ function App() {
     label: 'Angielski',
     icon: 'globe'
   }, {
+    id: 'sql',
+    label: 'SQL',
+    icon: 'trophy'
+  }, {
     id: 'tracker',
     label: 'Tracker',
     icon: 'timer'
@@ -16013,7 +16081,7 @@ function App() {
         tracker: state.tracker,
         onUpdate: updateTracker,
         workerRef: globalWorkerRef,
-        secNames: (function () { var m = {}; (((state.subjects.english || {}).engData || {}).words || []).forEach(function (s) { m[s.id] = s.name; }); return m; })()
+        secNames: (function () { var m = {}; (((state.subjects.english || {}).engData || {}).words || []).concat(((state.subjects.sql || {}).sqlData || {}).words || []).forEach(function (s) { m[s.id] = s.name; }); return m; })()
       })),
       /*#__PURE__*/React.createElement('div', {style: hide('english')}, /*#__PURE__*/React.createElement(EnglishView, {
         subject: state.subjects.english,
@@ -16026,6 +16094,10 @@ function App() {
       /*#__PURE__*/React.createElement('div', {style: hide('diary')}, /*#__PURE__*/React.createElement(DiaryView, null), /*#__PURE__*/React.createElement(DiaryView2, null), /*#__PURE__*/React.createElement(ShopView, null)),
       /*#__PURE__*/React.createElement('div', {style: hide('god')}, /*#__PURE__*/React.createElement(GodView, null)),
       /*#__PURE__*/React.createElement('div', {style: hide('check')}, /*#__PURE__*/React.createElement(CheckView, null)),
+      /*#__PURE__*/React.createElement('div', {style: hide('sql')}, (state.subjects.sql || INITIAL_SUBJECTS.sql) && /*#__PURE__*/React.createElement(SqlView, {
+        subject: state.subjects.sql || INITIAL_SUBJECTS.sql,
+        onUpdate: updateSubject
+      })),
       /*#__PURE__*/React.createElement('div', {style: hide('math')}, state.subjects.math && /*#__PURE__*/React.createElement(MathView, {
         subject: state.subjects.math,
         onUpdate: updateSubject
@@ -16034,7 +16106,7 @@ function App() {
         subject: state.subjects.polish,
         onUpdate: updateSubject
       })),
-      view && !['dashboard','tracker','english','chat','diary','god','math','polish'].includes(view) && state.subjects[view] &&
+      view && !['dashboard','tracker','english','chat','diary','god','math','polish','sql'].includes(view) && state.subjects[view] &&
         /*#__PURE__*/React.createElement(GenericSubjectView, {
           subject: state.subjects[view],
           onUpdate: updateSubject,
@@ -16060,6 +16132,10 @@ function App() {
     id: 'english',
     label: 'Angielski',
     icon: 'globe'
+  }, {
+    id: 'sql',
+    label: 'SQL',
+    icon: 'trophy'
   }, {
     id: 'tracker',
     label: 'Tracker',
