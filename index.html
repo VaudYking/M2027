@@ -1821,7 +1821,8 @@ function prepareForStorage(data) {
     chatData: {
       math: strip((_data$chatData = data.chatData) === null || _data$chatData === void 0 ? void 0 : _data$chatData.math),
       polish: strip((_data$chatData2 = data.chatData) === null || _data$chatData2 === void 0 ? void 0 : _data$chatData2.polish),
-      english: strip((_data$chatData3 = data.chatData) === null || _data$chatData3 === void 0 ? void 0 : _data$chatData3.english)
+      english: strip((_data$chatData3 = data.chatData) === null || _data$chatData3 === void 0 ? void 0 : _data$chatData3.english),
+      sql: strip((data.chatData || {}).sql)
     },
     subjects: cleanedSubjects
   });
@@ -5143,6 +5144,11 @@ var CHAT_SUBJECTS = [{
   label: 'Angielski',
   color: 'var(--eng)',
   icon: '🌐'
+}, {
+  id: 'sql',
+  label: 'SQL',
+  color: 'var(--gold)',
+  icon: '🗂'
 }];
 var ChatViewOld = function ChatViewOld(_ref12) {
   var chatData = _ref12.chatData,
@@ -10377,7 +10383,7 @@ var ChatView = function ChatView(p) {
   }
   function exportHTML() {
     if (!messages.length) return alert('Brak wiadomości do eksportu.');
-    var col = { math: '#ef4444', polish: '#a855f7', english: '#3b82f6' }[active];
+    var col = { math: '#ef4444', polish: '#a855f7', english: '#3b82f6', sql: '#f59e0b' }[active];
     var rows = messages.map(function (m) {
       if (m.type === 'image') return '<div class="msg"><span class="time">' + (m.time || '') + '</span><img src="' + m.src + '" style="max-width:100%;border-radius:8px;display:block;margin-top:6px;"/></div>';
       var esc = String(m.text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br/>');
@@ -15667,18 +15673,22 @@ var SQL_LABELS = {
 var SqlView = function SqlView(props) {
   var h = React.createElement, subject = props.subject;
   var data = subject.sqlData || { words: [] };
-  var s1 = React.useState('sets'), tab = s1[0], setTab = s1[1];
+  var s1 = React.useState('chat'), tab = s1[0], setTab = s1[1];
+  var chatRef = React.useRef(props.chatData || {}); chatRef.current = props.chatData || {};
+  var chatMsgs = (props.chatData || {}).sql || [];
+  function setChat(list) { var next = Object.assign({}, chatRef.current); next.sql = list; chatRef.current = next; props.onChatUpdate(next); }
   function updWords(words) { props.onUpdate(Object.assign({}, subject, { sqlData: Object.assign({}, data, { words: words }) })); }
   var total = (data.words || []).reduce(function (n, s) { return n + (s.words || []).length; }, 0);
-  var tabs = [['sets', '🗂 Zestawy'], ['flash', '🃏 Fiszki'], ['quiz', '🎯 Quiz']];
+  var tabs = [['chat', '💬 Czat' + (chatMsgs.length ? ' (' + chatMsgs.length + ')' : '')], ['sets', '🗂 Zestawy'], ['flash', '🃏 Fiszki'], ['quiz', '🎯 Quiz']];
   return h('div', { className: 'fade-in' },
     h('div', { className: 'card', style: { marginBottom: 16 } },
       h('h2', { style: { fontFamily: 'Syne', fontSize: 24, marginBottom: 4 } }, 'SQL'),
-      h('p', { style: { color: 'var(--muted)', fontSize: 13, lineHeight: 1.5 } }, 'Pozostałe przedmioty (np. historia): własne zestawy haseł i odpowiedzi do fiszek i quizów, z trybem 🧠 IQ i statystykami jak w angielskim. Nie wpływa na procent postępu przed maturą. ' + (data.words || []).length + ' zestawów · ' + total + ' pozycji.')),
+      h('p', { style: { color: 'var(--muted)', fontSize: 13, lineHeight: 1.5 } }, 'Pozostałe przedmioty (np. historia): czat z notatkami i zdjęciami oraz własne zestawy haseł do fiszek i quizów, z trybem 🧠 IQ i statystykami jak w angielskim. Nie wpływa na procent postępu przed maturą. ' + (data.words || []).length + ' zestawów · ' + total + ' pozycji.')),
     h('div', { style: { display: 'flex', gap: 4, background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 12, padding: 4, marginBottom: 20 } }, tabs.map(function (t) {
       return h('button', { key: t[0], onClick: function () { setTab(t[0]); }, style: { flex: 1, padding: '10px 8px', borderRadius: 9, fontFamily: 'Syne', fontSize: 13, fontWeight: 600, cursor: 'pointer', border: 'none', background: tab === t[0] ? 'var(--eng)' : 'transparent', color: tab === t[0] ? '#fff' : 'var(--muted)' } }, t[1]);
     })),
     h('div', { key: tab, className: 'fade-in' },
+      tab === 'chat' && h('div', { style: { height: 'calc(100vh - 300px)', minHeight: 420 } }, h(NotesPanel, { messages: chatMsgs, onChange: setChat, color: 'var(--gold)', fill: true })),
       tab === 'sets' && h(EngWords, { data: data.words, topics: [], labels: SQL_LABELS, onChange: updWords }),
       tab === 'flash' && h(EngFlashcards, {
         wordsData: data.words, labels: SQL_LABELS,
@@ -16096,7 +16106,9 @@ function App() {
       /*#__PURE__*/React.createElement('div', {style: hide('check')}, /*#__PURE__*/React.createElement(CheckView, null)),
       /*#__PURE__*/React.createElement('div', {style: hide('sql')}, (state.subjects.sql || INITIAL_SUBJECTS.sql) && /*#__PURE__*/React.createElement(SqlView, {
         subject: state.subjects.sql || INITIAL_SUBJECTS.sql,
-        onUpdate: updateSubject
+        onUpdate: updateSubject,
+        chatData: state.chatData || { math: [], polish: [], english: [] },
+        onChatUpdate: updateChatData
       })),
       /*#__PURE__*/React.createElement('div', {style: hide('math')}, state.subjects.math && /*#__PURE__*/React.createElement(MathView, {
         subject: state.subjects.math,
