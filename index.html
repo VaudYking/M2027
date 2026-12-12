@@ -12343,6 +12343,25 @@ var PomodoroWidget = function PomodoroWidget(_ref27) {
 
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
 
+// dni do końca zajęć maturzystów (30.04.2027)
+var SchoolCountdown = function SchoolCountdown() {
+  var h = React.createElement, end = new Date(2027, 3, 30), now = new Date();
+  var days = Math.max(0, Math.floor((end - now) / 86400000));
+  var work = 0;
+  for (var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1); d <= end; d.setDate(d.getDate() + 1)) {
+    if (d.getDay() % 6 !== 0) work++;
+  }
+  function box(n, label) {
+    return h('div', { style: { flex: 1, textAlign: 'center' } },
+      h('div', { style: { fontFamily: 'JetBrains Mono', fontSize: 26, fontWeight: 700 } }, n),
+      h('div', { style: { fontSize: 11, color: 'var(--muted)' } }, label));
+  }
+  return h('div', { className: 'card', style: { display: 'flex', alignItems: 'center', padding: '12px 8px', marginBottom: 16 } },
+    box(days, 'dni do końca szkoły'),
+    h('div', { style: { width: 1, alignSelf: 'stretch', background: 'var(--border)' } }),
+    box(work, 'bez weekendów'));
+};
+
 var Dashboard = function Dashboard(_ref28) {
   var subjects = _ref28.subjects,
     tracker = _ref28.tracker;
@@ -12369,7 +12388,7 @@ var Dashboard = function Dashboard(_ref28) {
   var days = daysUntilMatura();
   return /*#__PURE__*/React.createElement("div", {
     className: "fade-in"
-  }, /*#__PURE__*/React.createElement("div", {
+  }, React.createElement(SchoolCountdown), /*#__PURE__*/React.createElement("div", {
     className: "card",
     style: {
       marginBottom: 24,
