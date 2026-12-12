@@ -9720,6 +9720,31 @@ var SheetsTabOld = function SheetsTabOld(_ref_sheets) {
   );
 };
 
+// eksport całej listy słów z podziałem na działy
+var WordsExport = function WordsExport(p) {
+  var h = React.createElement;
+  var m = React.useState(''), msg = m[0], setMsg = m[1];
+  function text() {
+    return (p.words || []).map(function (s) {
+      var list = (s.words || []).filter(function (w) { return (w.en || w.pl || '').trim(); });
+      return list.length ? '== ' + s.name + ' (' + list.length + ') ==\n' + list.map(function (w) { return (w.en || '') + ' - ' + (w.pl || ''); }).join('\n') : '';
+    }).filter(Boolean).join('\n\n');
+  }
+  function copy() {
+    navigator.clipboard.writeText(text()).then(function () { setMsg('Skopiowano ✓'); }, function () { setMsg('Nie udało się skopiować, użyj „Pobierz”.'); });
+  }
+  function download() {
+    var url = URL.createObjectURL(new Blob(['\ufeff' + text()], { type: 'text/plain;charset=utf-8' })), a = document.createElement('a');
+    a.href = url; a.download = 'slowka_' + new Date().toISOString().slice(0, 10) + '.txt';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+  return h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 } },
+    h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: copy }, '📋 Kopiuj listę'),
+    h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: download }, '⬇️ Pobierz TXT'),
+    h('span', { style: { fontSize: 12, color: 'var(--muted)' } }, msg));
+};
+
 /* ---------- ENGLISH VIEW MAIN ---------- */
 var EnglishView = function EnglishView(_ref25) {
   var subject = _ref25.subject,
@@ -9924,7 +9949,7 @@ var EnglishView = function EnglishView(_ref25) {
   })), /*#__PURE__*/React.createElement("div", {
     className: "fade-in",
     key: tab
-  }, tab === 'words' && /*#__PURE__*/React.createElement(EngWords, {
+  }, tab === 'words' && React.createElement(WordsExport, { words: eng.words }), tab === 'words' && /*#__PURE__*/React.createElement(EngWords, {
     data: eng.words,
     topics: eng.topics,
     onChange: function onChange(v) {
