@@ -8025,7 +8025,11 @@ var EngPicTasks = function EngPicTasks(props) {
   }
   var a = React.useState(function () { return norm(props.data); }), items = a[0], setItems = a[1];
   var itemsRef = React.useRef(items);
-  var c = React.useState(function () { return items.length ? items[0].id : null; }), curId = c[0], setCurId = c[1];
+  var c = React.useState(function () {
+    // start na pierwszym niewypełnionym; gdy wszystkie zrobione, na ostatnim
+    var empty = items.filter(function (it) { return !(it[tk] || '').trim(); })[0] || items[items.length - 1];
+    return empty ? empty.id : null;
+  }), curId = c[0], setCurId = c[1];
   var curRef = React.useRef(curId); curRef.current = curId;
   var lb = React.useState(null), lightbox = lb[0], setLightbox = lb[1];
   var fileRef = React.useRef(), cameraRef = React.useRef();
