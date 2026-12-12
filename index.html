@@ -7252,268 +7252,124 @@ var EngWords = (function () {
 })();
 
 
-var EngSentences = function EngSentences(_ref17) {
-  var data = _ref17.data,
-    onChange = _ref17.onChange,
-    topics = _ref17.topics;
-  // data: [{id, name, items:[{id, word, sentences:{PS:[],PC:[],PaSi:[],FS:[]}}]}]
-  var tenseRefs = React.useRef({});
-  var _React$useState9 = React.useState(data || []),
-    _React$useState0 = _slicedToArray(_React$useState9, 2),
-    sections = _React$useState0[0],
-    setSections = _React$useState0[1];
-  var _React$useState1 = React.useState(null),
-    _React$useState10 = _slicedToArray(_React$useState1, 2),
-    openSec = _React$useState10[0],
-    setOpenSec = _React$useState10[1];
-  var _React$useState1b = React.useState(null),
-    _React$useState10b = _slicedToArray(_React$useState1b, 2),
-    openItem = _React$useState10b[0],
-    setOpenItem = _React$useState10b[1];
-  var _React$useState11 = React.useState(false),
-    _React$useState12 = _slicedToArray(_React$useState11, 2),
-    addingSec = _React$useState12[0],
-    setAddingSec = _React$useState12[1];
-  var _React$useState13 = React.useState(''),
-    _React$useState14 = _slicedToArray(_React$useState13, 2),
-    newSecName = _React$useState14[0],
-    setNewSecName = _React$useState14[1];
-  var _React$useState15 = React.useState({}),
-    _React$useState16 = _slicedToArray(_React$useState15, 2),
-    newWordBySec = _React$useState16[0],
-    setNewWordBySec = _React$useState16[1];
-  var save = function save(updated) {
-    setSections(updated);
-    onChange(updated);
-  };
-  var usedNames = sections.map(function (s) { return s.name; });
-  var availableTopics = (topics || []).filter(function (t) { return usedNames.indexOf(t.name) === -1; });
-  var addSection = function addSection() {
-    if (!newSecName.trim()) return;
-    var s = {
-      id: 'ss_' + Date.now(),
-      name: newSecName.trim(),
-      items: []
-    };
-    var updated = [].concat(_toConsumableArray(sections), [s]);
-    save(updated);
-    setNewSecName('');
-    setAddingSec(false);
-    setOpenSec(s.id);
-  };
-  var removeSection = function removeSection(secId) {
-    save(sections.filter(function (s) { return s.id !== secId; }));
-    if (openSec === secId) setOpenSec(null);
-  };
-  var addItem = function addItem(secId) {
-    var word = (newWordBySec[secId] || '').trim();
-    if (!word) return;
-    var blank = { PS: [''], PC: [''], PaSi: [''], FS: [''] };
-    var item = { id: 'si_' + Date.now(), word: word, sentences: blank };
-    var updated = sections.map(function (s) {
-      return s.id === secId ? _objectSpread(_objectSpread({}, s), {}, {
-        items: [].concat(_toConsumableArray(s.items), [item])
-      }) : s;
-    });
-    save(updated);
-    setNewWordBySec(_objectSpread(_objectSpread({}, newWordBySec), {}, _defineProperty({}, secId, '')));
-    setOpenItem(item.id);
-  };
-  var removeItem = function removeItem(secId, itemId) {
-    var updated = sections.map(function (s) {
-      return s.id === secId ? _objectSpread(_objectSpread({}, s), {}, {
-        items: s.items.filter(function (it) { return it.id !== itemId; })
-      }) : s;
-    });
-    save(updated);
-    if (openItem === itemId) setOpenItem(null);
-  };
-  var updateSentence = function updateSentence(secId, itemId, tenseKey, idx, val) {
-    var updated = sections.map(function (s) {
-      if (s.id !== secId) return s;
-      return _objectSpread(_objectSpread({}, s), {}, {
-        items: s.items.map(function (it) {
-          if (it.id !== itemId) return it;
-          var sen = _objectSpread(_objectSpread({}, it.sentences), {}, _defineProperty({}, tenseKey, _toConsumableArray(it.sentences[tenseKey])));
-          sen[tenseKey][idx] = val;
-          return _objectSpread(_objectSpread({}, it), {}, { sentences: sen });
-        })
+var EngSentences = function EngSentences(props) {
+  var h = React.createElement;
+  var KEYS = ['PS', 'PC', 'PaSi', 'FS'];
+  var KINDS = ['Twierdzenie', 'Przeczenie', 'Pytanie'];
+  var words = props.words || [];
+  var norm = function (x) { return (x || '').trim().toLowerCase(); };
+  // jednorazowo: dawne ręczne zdania trafiają pod pasujące słowo ze słownika
+  var migrate = function (list) {
+    var out = list.filter(function (e) { return e.v === 2; });
+    list.filter(function (e) { return e.items; }).forEach(function (sec) {
+      var rest = sec.items.filter(function (it) {
+        var w = null;
+        words.forEach(function (s) { (s.words || []).forEach(function (x) { if (!w && norm(x.en) === norm(it.word)) w = x; }); });
+        if (!w || out.some(function (e) { return e.wid === w.id; })) return true;
+        var t = {};
+        KEYS.forEach(function (k) {
+          var lines = (it.sentences && it.sentences[k]) || [];
+          var text = lines.join('\n').trim();
+          var p = (text.match(/[^.?!\n]+[.?!]*/g) || []).map(function (x) { return x.trim(); }).filter(Boolean);
+          t[k] = p.length === 3 ? p : [text, '', ''];
+        });
+        out.push({ v: 2, wid: w.id, en: w.en, t: t });
+        return false;
       });
+      if (rest.length) out.push(Object.assign({}, sec, { items: rest }));
     });
-    save(updated);
+    return out;
   };
-  var addSentenceLine = function addSentenceLine(secId, itemId, tenseKey) {
-    var updated = sections.map(function (s) {
-      if (s.id !== secId) return s;
-      return _objectSpread(_objectSpread({}, s), {}, {
-        items: s.items.map(function (it) {
-          if (it.id !== itemId) return it;
-          var sen = _objectSpread(_objectSpread({}, it.sentences), {}, _defineProperty({}, tenseKey, [].concat(_toConsumableArray(it.sentences[tenseKey]), [''])));
-          return _objectSpread(_objectSpread({}, it), {}, { sentences: sen });
-        })
+  var st = React.useState(function () { return migrate(props.data || []); }), data = st[0], setData = st[1];
+  var sOpen = React.useState(null), openSec = sOpen[0], setOpenSec = sOpen[1];
+  var wOpen = React.useState(null), openWord = wOpen[0], setOpenWord = wOpen[1];
+  var fs = React.useState('todo'), filter = fs[0], setFilter = fs[1];
+  var qs = React.useState(''), query = qs[0], setQuery = qs[1];
+  var save = function (next) { setData(next); props.onChange(next); };
+  React.useEffect(function () {
+    if (words.length && JSON.stringify(data) !== JSON.stringify(props.data || [])) props.onChange(data);
+  }, []);
+  var byId = {};
+  data.forEach(function (e) { if (e.v === 2) byId[e.wid] = e; });
+  var count = function (e) {
+    return e && e.t ? KEYS.reduce(function (n, k) { return n + (e.t[k] || []).filter(function (x) { return x.trim(); }).length; }, 0) : 0;
+  };
+  var status = function (e) { return e && e.skip ? 'skip' : count(e) >= 12 ? 'done' : 'todo'; };
+  var patch = function (w, change) {
+    var next = Object.assign({ v: 2, wid: w.id, t: {} }, byId[w.id], { en: w.en }, change);
+    save(data.filter(function (e) { return e.wid !== w.id; }).concat([next]));
+  };
+  var setText = function (w, key, i, val) {
+    var t = Object.assign({}, (byId[w.id] || {}).t);
+    var arr = (t[key] || ['', '', '']).slice();
+    arr[i] = val; t[key] = arr;
+    patch(w, { t: t });
+  };
+  var all = [];
+  words.forEach(function (s) { (s.words || []).forEach(function (w) { if (norm(w.en)) all.push(w); }); });
+  var totals = { todo: 0, done: 0, skip: 0 };
+  all.forEach(function (w) { totals[status(byId[w.id])]++; });
+  var q = norm(query);
+  var muted = { color: 'var(--muted)', fontSize: 12 };
+
+  var renderWord = function (w) {
+    var e = byId[w.id], open = openWord === w.id;
+    return h('div', { key: w.id, className: 'card', style: { marginBottom: 8, padding: 12 } },
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }, onClick: function () { setOpenWord(open ? null : w.id); } },
+        h('div', { style: { flex: 1, minWidth: 0 } },
+          h('div', { style: { fontFamily: 'Syne', fontWeight: 600, fontSize: 15 } }, w.en),
+          h('div', { style: muted }, w.pl)),
+        h('span', { className: 'pill', style: { fontSize: 11, color: status(e) === 'done' ? '#22c55e' : 'var(--muted)' } }, status(e) === 'skip' ? 'pominięte' : count(e) + '/12'),
+        h('span', { style: muted }, open ? '▲' : '▼')),
+      open && h('div', { style: { marginTop: 12 } },
+        KEYS.map(function (key, ti) {
+          return h('div', { key: key, style: { marginBottom: 16 } },
+            h('div', { style: { fontSize: 12, color: 'var(--eng)', fontWeight: 600, marginBottom: 6, fontFamily: 'Syne' } }, TENSES[ti]),
+            KINDS.map(function (kind, i) {
+              return h('textarea', {
+                key: i, rows: 2, placeholder: kind, 'aria-label': kind,
+                value: (e && e.t && e.t[key] && e.t[key][i]) || '',
+                onChange: function (ev) { setText(w, key, i, ev.target.value); },
+                style: { width: '100%', boxSizing: 'border-box', fontSize: 14, padding: '8px 12px', marginBottom: 6, resize: 'vertical', fontFamily: 'Outfit,sans-serif' }
+              });
+            }));
+        }),
+        h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { patch(w, { skip: !(e && e.skip) }); setOpenWord(null); } },
+          e && e.skip ? 'Przywróć słowo' : 'Pomiń – nie da się ułożyć zdań')));
+  };
+
+  return h('div', null,
+    h('h3', { style: { fontFamily: 'Syne', fontSize: 18, marginBottom: 12 } }, '💬 Zdania'),
+    h('input', { value: query, placeholder: 'Szukaj słowa…', onChange: function (ev) { setQuery(ev.target.value); }, style: { width: '100%', boxSizing: 'border-box', marginBottom: 8 } }),
+    h('div', { style: { display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' } },
+      [['todo', 'Do zrobienia'], ['done', 'Gotowe'], ['skip', 'Pominięte']].map(function (f) {
+        return h('button', { key: f[0], className: 'btn ' + (filter === f[0] ? 'btn-primary' : 'btn-ghost'), style: { fontSize: 12 }, onClick: function () { setFilter(f[0]); setOpenWord(null); } }, f[1] + ' ' + totals[f[0]]);
+      })),
+    !all.length && h('p', { style: muted }, 'Dodaj słowa w zakładce Słowa, pojawią się tutaj.'),
+    words.map(function (s) {
+      var list = (s.words || []).filter(function (w) {
+        if (!norm(w.en)) return false;
+        if (q) return norm(w.en + ' ' + w.pl).indexOf(q) !== -1;
+        return w.id === openWord || status(byId[w.id]) === filter;
       });
-    });
-    save(updated);
-  };
-  var removeSentenceLine = function removeSentenceLine(secId, itemId, tenseKey, idx) {
-    var updated = sections.map(function (s) {
-      if (s.id !== secId) return s;
-      return _objectSpread(_objectSpread({}, s), {}, {
-        items: s.items.map(function (it) {
-          if (it.id !== itemId) return it;
-          var lines = it.sentences[tenseKey].filter(function (_, i) { return i !== idx; });
-          var sen = _objectSpread(_objectSpread({}, it.sentences), {}, _defineProperty({}, tenseKey, lines.length > 0 ? lines : ['']));
-          return _objectSpread(_objectSpread({}, it), {}, { sentences: sen });
-        })
-      });
-    });
-    save(updated);
-  };
-  var tenseKeys = ['PS', 'PC', 'PaSi', 'FS'];
-  return /*#__PURE__*/React.createElement("div", null,
-    /*#__PURE__*/React.createElement("div", {
-      style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }
-    },
-      /*#__PURE__*/React.createElement("h3", { style: { fontFamily: 'Syne', fontSize: 18 } }, "\uD83D\uDCAC Zdania"),
-      /*#__PURE__*/React.createElement("button", {
-        className: "btn btn-ghost", style: { fontSize: 12 },
-        onClick: function () { setAddingSec(true); }
-      }, /*#__PURE__*/React.createElement(Icon, { name: "plus", size: 13 }), " Dodaj nowy dzia\u0142")
-    ),
-    addingSec && /*#__PURE__*/React.createElement("div", { style: { display: 'flex', gap: 8, marginBottom: 16 }, className: "fade-in" },
-      /*#__PURE__*/React.createElement("input", {
-        value: newSecName,
-        onChange: function (e) { setNewSecName(e.target.value); },
-        placeholder: "Nazwa dzia\u0142u (np. Jedzenie i picie)",
-        autoFocus: true,
-        onKeyDown: function (e) { return e.key === 'Enter' && addSection(); }
-      }),
-      /*#__PURE__*/React.createElement("button", { className: "btn btn-primary", onClick: addSection }, "Dodaj"),
-      /*#__PURE__*/React.createElement("button", {
-        className: "btn btn-ghost",
-        onClick: function () { setAddingSec(false); setNewSecName(''); }
-      }, "\u2715")
-    ),
-    sections.length === 0 && /*#__PURE__*/React.createElement("p", {
-      style: { color: 'var(--muted)', fontSize: 13, padding: '20px 0' }
-    }, "Brak dzia\u0142\xF3w. Dodaj pierwszy!"),
-    sections.map(function (sec) {
-      return /*#__PURE__*/React.createElement("div", { key: sec.id, "data-secid": sec.id, className: "card", style: { marginBottom: 12 } },
-        /*#__PURE__*/React.createElement("div", {
-          style: { display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' },
-          onClick: function () { setOpenSec(openSec === sec.id ? null : sec.id); }
-        },
-          reorderHandle(function (ids) { save(reorderByIds(sections, ids)); }),
-          /*#__PURE__*/React.createElement("span", {
-            style: { fontFamily: 'Syne', fontWeight: 600, fontSize: 15, flex: 1 }
-          }, sec.name),
-          /*#__PURE__*/React.createElement("span", {
-            className: "pill", style: { fontSize: 11, background: 'rgba(255,255,255,.06)' }
-          }, sec.items.length),
-          /*#__PURE__*/React.createElement("button", {
-            style: { background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', fontSize: 11, padding: '2px 6px' },
-            onClick: function (e) { e.stopPropagation(); removeSection(sec.id); }
-          }, "\u2715"),
-          /*#__PURE__*/React.createElement("span", {
-            style: { color: 'var(--muted)', fontSize: 10, transform: openSec === sec.id ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }
-          }, "\u25BC")
-        ),
-        openSec === sec.id && /*#__PURE__*/React.createElement("div", { style: { marginTop: 14 }, className: "fade-in" },
-          /*#__PURE__*/React.createElement("div", { style: { display: 'flex', gap: 8, marginBottom: 14 } },
-            /*#__PURE__*/React.createElement("input", {
-              value: newWordBySec[sec.id] || '',
-              onChange: function (e) {
-                setNewWordBySec(_objectSpread(_objectSpread({}, newWordBySec), {}, _defineProperty({}, sec.id, e.target.value)));
-              },
-              placeholder: "S\u0142owo/temat zda\u0144...",
-              onKeyDown: function (e) { return e.key === 'Enter' && addItem(sec.id); },
-              style: { fontSize: 13 }
-            }),
-            /*#__PURE__*/React.createElement("button", {
-              className: "btn btn-primary", style: { fontSize: 12, flexShrink: 0 },
-              onClick: function () { addItem(sec.id); }
-            }, "Dodaj")
-          ),
-          sec.items.length === 0 && /*#__PURE__*/React.createElement("p", {
-            style: { color: 'var(--muted)', fontSize: 12, padding: '8px 0' }
-          }, "Brak s\u0142\xF3w w tym dziale."),
-          sec.items.map(function (it) {
-            return /*#__PURE__*/React.createElement("div", {
-              key: it.id, className: "card", style: { marginBottom: 10, background: 'rgba(255,255,255,.02)' }
-            },
-              /*#__PURE__*/React.createElement("div", {
-                style: { display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' },
-                onClick: function () { setOpenItem(openItem === it.id ? null : it.id); }
-              },
-                /*#__PURE__*/React.createElement("div", { style: { flex: 1 } },
-                  /*#__PURE__*/React.createElement("span", {
-                    style: { fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.05em', marginRight: 8 }
-                  }, "s\u0142owo"),
-                  /*#__PURE__*/React.createElement("span", { style: { fontFamily: 'Syne', fontWeight: 600, fontSize: 15 } }, it.word)
-                ),
-                /*#__PURE__*/React.createElement("button", {
-                  style: { background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', fontSize: 11, padding: '2px 6px' },
-                  onClick: function (e) { e.stopPropagation(); removeItem(sec.id, it.id); }
-                }, "\u2715"),
-                /*#__PURE__*/React.createElement("span", {
-                  style: { color: 'var(--muted)', fontSize: 10, transform: openItem === it.id ? 'rotate(180deg)' : 'none', transition: 'transform .2s' }
-                }, "\u25BC")
-              ),
-              openItem === it.id && /*#__PURE__*/React.createElement("div", { style: { marginTop: 14 }, className: "fade-in" },
-                TENSES.map(function (label, ti) {
-                  var key = tenseKeys[ti];
-                  var nextKey = tenseKeys[ti + 1];
-                  return /*#__PURE__*/React.createElement("div", { key: key, style: { marginBottom: 18 } },
-                    /*#__PURE__*/React.createElement("div", {
-                      style: { fontSize: 12, color: 'var(--eng)', fontWeight: 600, marginBottom: 8, fontFamily: 'Syne' }
-                    }, label),
-                    /*#__PURE__*/React.createElement("textarea", {
-                      ref: function (el) { tenseRefs.current[it.id + '_' + key] = el; },
-                      value: (it.sentences[key] && it.sentences[key][0]) || '',
-                      onChange: function (e) { updateSentence(sec.id, it.id, key, 0, e.target.value); },
-                      onKeyDown: function (e) {
-                        if (e.key !== 'Enter') return;
-                        var ta = e.target;
-                        var pos = ta.selectionStart;
-                        var before = ta.value.slice(0, pos);
-                        var isDoubleEnter = before.endsWith('\n');
-                        if (e.shiftKey || isDoubleEnter) {
-                          e.preventDefault();
-                          // przy podwójnym Enter usuń pustą linijkę, którą sam zostawił pierwszy Enter
-                          if (isDoubleEnter && !e.shiftKey) {
-                            var cleaned = ta.value.slice(0, pos - 1) + ta.value.slice(pos);
-                            updateSentence(sec.id, it.id, key, 0, cleaned);
-                          }
-                          if (nextKey) {
-                            var nextEl = tenseRefs.current[it.id + '_' + nextKey];
-                            if (nextEl) { nextEl.focus(); nextEl.selectionStart = nextEl.selectionEnd = nextEl.value.length; }
-                          } else {
-                            ta.blur();
-                          }
-                        }
-                        // zwykły Enter = normalna nowa linia w tym samym polu, nic nie robimy
-                      },
-                      placeholder: "Wpisz zdania... (Enter = nowa linia, 2x Enter lub Shift+Enter = nast\u0119pny czas)",
-                      rows: 3,
-                      style: {
-                        fontSize: 14,
-                        lineHeight: 1.5,
-                        padding: '10px 12px',
-                        width: '100%',
-                        boxSizing: 'border-box',
-                        resize: 'vertical',
-                        fontFamily: 'Outfit,sans-serif'
-                      }
-                    })
-                  );
-                })
-              )
-            );
-          })
-        )
-      );
-    })
-  );
+      if (!list.length) return null;
+      var open = !!q || openSec === s.id;
+      return h('div', { key: s.id, className: 'card', style: { marginBottom: 12 } },
+        h('div', { style: { display: 'flex', gap: 10, cursor: 'pointer' }, onClick: function () { setOpenSec(open ? null : s.id); } },
+          h('span', { style: { fontFamily: 'Syne', fontWeight: 600, fontSize: 15, flex: 1 } }, s.name),
+          h('span', { className: 'pill', style: { fontSize: 11 } }, list.length),
+          h('span', { style: muted }, open ? '▲' : '▼')),
+        open && h('div', { style: { marginTop: 12 } }, list.map(renderWord)));
+    }),
+    data.some(function (e) { return e.items; }) && h('div', { className: 'card' },
+      h('div', { style: { fontWeight: 600, marginBottom: 8 } }, 'Dawne zdania do słów spoza słownika'),
+      h('p', { style: muted }, 'Dodaj takie słowo w zakładce Słowa, a zdania się do niego przypną.'),
+      data.filter(function (e) { return e.items; }).map(function (sec) {
+        return sec.items.map(function (it) {
+          return h('details', { key: it.id, style: { marginTop: 8 } }, h('summary', null, it.word),
+            h('p', { style: { fontSize: 13, whiteSpace: 'pre-wrap' } }, KEYS.map(function (k) { return ((it.sentences || {})[k] || []).join('\n'); }).join('\n')));
+        });
+      })));
 };
 
 /* ---------- CZASY ---------- */
@@ -10085,6 +9941,7 @@ var EnglishView = function EnglishView(_ref25) {
     wordsData: eng.words
   }), tab === 'sentences' && /*#__PURE__*/React.createElement(EngSentences, {
     data: eng.sentences,
+    words: eng.words,
     topics: eng.topics,
     onChange: function onChange(v) {
       return updateEngData('sentences', v);
