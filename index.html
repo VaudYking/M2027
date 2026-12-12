@@ -10385,10 +10385,10 @@ var NotesPanel = function NotesPanel(props) {
           h('button', { className: 'btn btn-ghost', onClick: function () { setEditing(null); } }, 'Anuluj'),
           h('button', { className: 'btn btn-primary', style: { background: color }, onClick: saveEdit }, 'Zapisz')));
     } else {
-      body = h('div', { onClick: function () { var t = window.getSelection && String(window.getSelection()); if (t) return; setSel(sel === m.id ? null : m.id); }, style: { cursor: 'pointer', padding: '12px 16px', borderRadius: '16px 16px 4px 16px', background: color, color: '#fff', fontSize: 15.5, lineHeight: 1.65, wordBreak: 'break-word', whiteSpace: 'pre-wrap', userSelect: 'text', boxShadow: sel === m.id ? '0 0 0 2px rgba(255,255,255,.55)' : 'none' } }, renderTextWithLinks(m.text || ''));
+      body = h('div', { onClick: function () { var t = window.getSelection && String(window.getSelection()); if (t) return; setSel(sel === m.id ? null : m.id); }, style: { cursor: 'pointer', padding: '12px 16px', borderRadius: '16px 16px 4px 16px', background: color, color: '#fff', fontSize: 15.5, lineHeight: 1.65, wordBreak: 'break-word', whiteSpace: 'pre-wrap', userSelect: 'text', boxShadow: sel === m.id ? '0 0 0 2px rgba(255,255,255,.55)' : 'none', ...(props.readerSize ? { background: 'var(--surface2)', color: 'var(--text)', borderRadius: 12, fontSize: props.readerSize, lineHeight: 1.7 } : {}) } }, renderTextWithLinks(m.text || ''));
     }
     return h('div', { key: m.id, style: { display: 'flex', flexDirection: 'column', alignItems: isImg || isEd ? 'stretch' : 'flex-end', gap: 6, contentVisibility: 'auto', containIntrinsicSize: isImg ? 'auto 320px' : 'auto 70px' } },
-      isImg || isEd ? body : h('div', { style: { maxWidth: '94%' } }, body),
+      isImg || isEd ? body : h('div', { style: { maxWidth: props.readerSize ? '100%' : '94%', width: props.readerSize ? '100%' : 'auto' } }, body),
       !isEd && sel === m.id && h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' } },
         isImg && valid && h('button', { style: pill, onClick: function () { openViewer(m.id); } }, '🔍 Powiększ'),
         isImg && valid && h('button', { style: pill, onClick: function () { setPaint({ id: m.id, src: m.src }); } }, '🎨 Edytuj'),
@@ -10488,6 +10488,36 @@ var SubtopicChat = function SubtopicChat(p) {
 };
 
 // Notatki w zakładkach polskiego (lektury, motywy, zadania, rozprawka) — ten sam panel
+// Notatki do lektury: czytnik na cały ekran
+var LekturaNotes = function LekturaNotes(p) {
+  var h = React.createElement;
+  var o = React.useState(false), open = o[0], setOpen = o[1];
+  var z = React.useState(function () { try { return +localStorage.getItem('lekFont') || 17; } catch (e) { return 17; } }), size = z[0], setSize = z[1];
+  function zoom(d) { var n = Math.min(24, Math.max(14, size + d)); setSize(n); try { localStorage.setItem('lekFont', n); } catch (e) {} }
+  React.useEffect(function () {
+    if (!open) return;
+    // przycisk "wstecz" w telefonie i Esc zamykają czytnik
+    window.history.pushState({ lek: 1 }, '');
+    var overflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    function onPop() { setOpen(false); }
+    function onEsc(e) { if (e.key === 'Escape') window.history.back(); }
+    window.addEventListener('popstate', onPop); window.addEventListener('keydown', onEsc);
+    return function () { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onEsc); document.body.style.overflow = overflow; };
+  }, [open]);
+  var n = (p.messages || []).length;
+  var btn = { fontSize: 15, padding: '9px 14px', flexShrink: 0 };
+  return h('div', null,
+    h('button', { className: 'btn btn-primary', style: { width: '100%', background: 'var(--pol)', fontSize: 15, padding: '14px' }, onClick: function () { setOpen(true); } }, '📖 Notatki i zdjęcia' + (n ? ' (' + n + ')' : '')),
+    open && ReactDOM.createPortal(h('div', { style: { position: 'fixed', inset: 0, zIndex: 200, background: 'var(--surface)', display: 'flex', flexDirection: 'column' } },
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '10px 10px', borderBottom: '1px solid var(--border)' } },
+        h('button', { className: 'btn btn-ghost', style: btn, onClick: function () { window.history.back(); } }, '← Wróć'),
+        h('div', { style: { flex: 1, minWidth: 0, fontFamily: 'Syne', fontWeight: 700, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, p.title),
+        h('button', { className: 'btn btn-ghost', style: btn, 'aria-label': 'Mniejszy tekst', onClick: function () { zoom(-1); } }, 'A−'),
+        h('button', { className: 'btn btn-ghost', style: btn, 'aria-label': 'Większy tekst', onClick: function () { zoom(1); } }, 'A+')),
+      h('div', { style: { flex: 1, minHeight: 0, width: '100%', maxWidth: 760, margin: '0 auto', padding: 6, boxSizing: 'border-box', display: 'flex', flexDirection: 'column' } },
+        h(PolChat, Object.assign({}, p, { fill: true, readerSize: size })))), document.body));
+};
+
 var PolChat = function PolChat(p) {
   var prev = React.useRef(p.messages || []); prev.current = p.messages || [];
   function onChange(next) {
@@ -10503,7 +10533,7 @@ var PolChat = function PolChat(p) {
       else if (o.src !== m.src || o.text !== m.text) p.onSend(Object.assign({}, m, { __replace: true }));
     });
   }
-  return React.createElement(NotesPanel, { messages: p.messages || [], onChange: onChange, color: p.color || 'var(--pol)', height: '75vh' });
+  return React.createElement(NotesPanel, { messages: p.messages || [], onChange: onChange, color: p.color || 'var(--pol)', height: '75vh', fill: p.fill, readerSize: p.readerSize });
 };
 
 var PolChatOld = function PolChatOld(_ref_pc) {
@@ -10824,7 +10854,8 @@ var PolLektury = function PolLektury(_ref_l) {
       // Czat
       React.createElement('div',{style:{background:'var(--surface2)',border:'1px solid var(--border)',borderRadius:14,padding:'14px'}},
         React.createElement('div',{style:{fontSize:11,color:'var(--muted)',fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em',marginBottom:10}},'📝 Notatki i zdjęcia do tej lektury'),
-        React.createElement(PolChat,{
+        React.createElement(LekturaNotes,{
+          title:lek.tytul,
           messages:lek.chat||[],
           color:'var(--pol)',
           onSend:function(msg){ onUpdate(function(prev){return prev.map(function(l){return l.id===lek.id?Object.assign({},l,{chat:polChatMerge(l.chat||[],msg)}):l;})}); },
