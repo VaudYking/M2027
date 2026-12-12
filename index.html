@@ -6958,6 +6958,74 @@ function parseWordImport(text, order) {
   }).filter(function (s) { return s.words.length > 0; });
 }
 
+// jednorazowe poprawki listy słów; ID słów zostają (zdania i fiszki się nie gubią)
+function fixWordList(sections) {
+  var key = function (x) { return (x || '').trim().toLowerCase(); };
+  var plain = function (n) { return (n || '').replace(/^[^A-Za-zĄ-ż]+/, '').trim(); };
+  var EN = { 'water the pants': 'Water the plants', 'airpoint': 'Airport', 'heather': 'Heater', 'bulgar': 'Burglar', 'roberry': 'Robbery', 'jewellary': 'Jewellery', 'earings': 'Earrings', 'intionally': 'Intentionally', 'to prepare': 'prepare' };
+  var PL = { demand: 'Żądać', monday: 'Poniedziałek', sunny: 'słoneczny', rainy: 'deszczowy', foggy: 'mglisty', windy: 'wietrzny', 'well-paid': 'dobrze płatny', relieved: 'czujący ulgę', 'let a flat': 'wynajmować mieszkanie komuś' };
+  var S = JSON.parse(JSON.stringify(sections));
+  S.forEach(function (s) {
+    (s.words || []).forEach(function (w) {
+      w.en = (w.en || '').trim(); w.pl = (w.pl || '').trim();
+      if (EN[key(w.en)]) w.en = EN[key(w.en)];
+      if (PL[key(w.en)]) w.pl = PL[key(w.en)];
+      var parts = w.pl.split(/\s*(?:,|\s\/\s)\s*/), uniq = parts.filter(function (x, i) { return parts.indexOf(x) === i; });
+      if (uniq.length < parts.length) w.pl = uniq.join(', ');
+    });
+  });
+  var find = function (n) { return S.filter(function (s) { return plain(s.name) === n; })[0]; };
+  var ensure = function (names, title, id) {
+    var t = null;
+    names.concat([plain(title)]).forEach(function (n) { t = t || find(n); });
+    if (!t) { t = { id: id, name: title, words: [] }; S.push(t); }
+    t.name = title; return t;
+  };
+  var merge = function (names, title, id) {
+    if (!names.some(find)) return;
+    var t = ensure(names, title, id);
+    names.forEach(function (n) {
+      var s = find(n);
+      if (s && s !== t) { t.words = (t.words || []).concat(s.words || []); S.splice(S.indexOf(s), 1); }
+    });
+  };
+  merge(['Przymiotniki i określenia', 'Przymiotniki'], '✨ Przymiotniki', 'ws_fix_adj');
+  merge(['Czasowniki', 'Najważniejsze czasowniki'], '⏰ Czasowniki', 'ws_fix_verb');
+  merge(['Uczucia i relacje', 'Relacje i życie codzienne'], '❤️ Relacje i uczucia', 'ws_fix_rel');
+  merge(['Słowa z importu', 'at a concert'], '📍 Wyrażenia z przyimkami', 'ws_fix_prep');
+  merge(['Uzasadnianie', 'Najważniejsze – Łączniki'], '🔗 Łączniki', 'ws_fix_link');
+  merge(['Ang'], '🚓 Przestępstwa', 'ws_fix_crime');
+  var move = function (from, list, names, title, id) {
+    var s = find(from); if (!s) return;
+    var go = (s.words || []).filter(function (w) { return list.split('|').indexOf(key(w.en)) !== -1; });
+    if (!go.length) return;
+    var t = ensure(names, title, id);
+    s.words = s.words.filter(function (w) { return go.indexOf(w) === -1; });
+    t.words = (t.words || []).concat(go);
+  };
+  move('Państwo i społeczeństwo', 'crime|thief|robbery', ['Przestępstwa'], '🚓 Przestępstwa', 'ws_fix_crime');
+  move('Zamawianie', 'cash|card|receipt|discount', ['Zakupy'], '🛍️ Zakupy', 'ws_fix_shop');
+  move('Kartkówka', 'married|adult|teenager|childhood|fringe|moustache|tan|thin|wrinkles|cheerful|honest|rude|lonely|shocked', ['Człowiek – wygląd i charakter'], '👤 Człowiek – wygląd i charakter', 'ws_fix_man');
+  move('Kartkówka', 'coat|earrings|handbag|jewellery|ring|socks|wellies|baggy|checkered|tight', ['Ubrania'], '👗 Ubrania', 'ws_fix_cloth');
+  move('Kartkówka', 'let a flat|hall|lift|roof|cosy|wooden|duvet|heater|kettle|iron|oven|sink|dry the dishes|water the plants|fence|gate', ['Dom i mieszkanie'], '🏠 Dom i mieszkanie', 'ws_fix_home');
+  move('Kartkówka', 'lawn|pavement|playground|bin|airport|district|pond|square|estate agent', ['Miasto i okolica'], '🏙️ Miasto i okolica', 'ws_fix_city');
+  move('Kartkówka', 'woodwork', ['Czas wolny'], '🎮 Czas wolny', 'ws_fix_free');
+  // powtórki: prepare i robbery
+  ['prepare', 'robbery'].forEach(function (k) {
+    var first = null;
+    S.forEach(function (s) {
+      s.words = (s.words || []).filter(function (w) {
+        if (key(w.en) !== k) return true;
+        if (!first) { first = w; return true; }
+        if (k === 'robbery') first.pl = 'kradzież, rabunek';
+        if (!first.status && w.status) first.status = w.status;
+        return false;
+      });
+    });
+  });
+  return S.filter(function (s) { return plain(s.name) !== 'Kartkówka' || s.words.length; });
+}
+
 var EngWords = (function () {
   var h = React.createElement;
   var uidN = 0;
@@ -7227,6 +7295,11 @@ var EngWords = (function () {
       h('div', { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' } },
         msg && h('span', { style: { fontSize: 12, color: '#4ade80', marginRight: 'auto' } }, msg),
         hasBackup && h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: undo }, '↩ Cofnij porządki'),
+        !props.labels && JSON.stringify(fixWordList(props.data || [])) !== JSON.stringify(props.data || []) && h('button', { className: 'btn btn-primary', style: { fontSize: 12 }, onClick: function () {
+          if (!window.confirm('Poprawić błędy i uporządkować działy?')) return;
+          try { localStorage.setItem(bkKey, JSON.stringify({ ts: Date.now(), sections: props.data || [] })); } catch (e) { setMsg('Brak miejsca na kopię, nic nie zmieniono.'); return; }
+          props.onChange(fixWordList(props.data || [])); setK(k + 1); setMsg('Lista poprawiona.');
+        } }, '✨ Popraw listę'),
         h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { setCleanOpen(true); setMsg(null); } }, '🧹 Porządki'),
         h('button', { className: 'btn btn-primary', style: { fontSize: 12 }, onClick: function () { setOpen(true); setMsg(null); } }, '📥 Importuj listę słów')),
       open && h(Panel, {
@@ -15944,7 +16017,7 @@ function App() {
             var remoteWords = remoteEngData.words || [];
             var remoteWordIds = remoteWords.map(function(s){ return s.id; });
             var initialWords = INITIAL_SUBJECTS.english.engData.words;
-            var newWordSections = initialWords.filter(function(s){ return remoteWordIds.indexOf(s.id) === -1; });
+            var newWordSections = remoteWords.length ? [] : initialWords;
             if (newWordSections.length > 0 || remoteWords.length === 0) {
               mergedSubjects.english = _objectSpread(_objectSpread({}, remoteEng), {}, {
                 engData: _objectSpread(_objectSpread({ sentences:[], tenses:[], quiz:[], idioms:[] }, remoteEngData), {}, {
