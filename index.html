@@ -10385,7 +10385,7 @@ var NotesPanel = function NotesPanel(props) {
           h('button', { className: 'btn btn-ghost', onClick: function () { setEditing(null); } }, 'Anuluj'),
           h('button', { className: 'btn btn-primary', style: { background: color }, onClick: saveEdit }, 'Zapisz')));
     } else {
-      body = h('div', { onClick: function () { var t = window.getSelection && String(window.getSelection()); if (t) return; setSel(sel === m.id ? null : m.id); }, style: { cursor: 'pointer', padding: '12px 16px', borderRadius: '16px 16px 4px 16px', background: color, color: '#fff', fontSize: 15.5, lineHeight: 1.65, wordBreak: 'break-word', whiteSpace: 'pre-wrap', userSelect: 'text', boxShadow: sel === m.id ? '0 0 0 2px rgba(255,255,255,.55)' : 'none', ...(props.readerSize ? { background: 'var(--surface2)', color: 'var(--text)', borderRadius: 12, fontSize: props.readerSize, lineHeight: 1.7 } : {}) } }, renderTextWithLinks(m.text || ''));
+      body = h('div', { onClick: function () { var t = window.getSelection && String(window.getSelection()); if (t) return; setSel(sel === m.id ? null : m.id); }, style: { cursor: 'pointer', padding: '12px 16px', borderRadius: '16px 16px 4px 16px', background: color, color: '#fff', fontSize: 15.5, lineHeight: 1.65, wordBreak: 'break-word', whiteSpace: 'pre-wrap', userSelect: 'text', boxShadow: sel === m.id ? '0 0 0 2px rgba(255,255,255,.55)' : 'none', ...(props.readerSize ? { background: 'var(--surface2)', color: 'var(--text)', borderRadius: 12, fontSize: props.readerSize, lineHeight: 1.7, padding: '14px 16px', border: '1px solid var(--border)', borderLeft: '4px solid var(--pol)', marginBottom: 6 } : {}) } }, renderTextWithLinks(m.text || ''));
     }
     return h('div', { key: m.id, style: { display: 'flex', flexDirection: 'column', alignItems: isImg || isEd ? 'stretch' : 'flex-end', gap: 6, contentVisibility: 'auto', containIntrinsicSize: isImg ? 'auto 320px' : 'auto 70px' } },
       isImg || isEd ? body : h('div', { style: { maxWidth: props.readerSize ? '100%' : '94%', width: props.readerSize ? '100%' : 'auto' } }, body),
@@ -10507,7 +10507,8 @@ var LekturaNotes = function LekturaNotes(p) {
   var n = (p.messages || []).length;
   var btn = { fontSize: 15, padding: '9px 14px', flexShrink: 0 };
   return h('div', null,
-    h('button', { className: 'btn btn-primary', style: { width: '100%', background: 'var(--pol)', fontSize: 15, padding: '14px' }, onClick: function () { setOpen(true); } }, '📖 Notatki i zdjęcia' + (n ? ' (' + n + ')' : '')),
+    h('button', { className: 'btn btn-primary', style: { width: '100%', background: 'var(--pol)', fontSize: 15, padding: '14px' }, onClick: function () { setOpen(true); } }, '⛶ Otwórz na całym ekranie' + (n ? ' (' + n + ')' : '')),
+    !open && h('div', { style: { marginTop: 10 } }, h(PolChat, Object.assign({}, p, { readerSize: 16 }))),
     open && ReactDOM.createPortal(h('div', { style: { position: 'fixed', inset: 0, zIndex: 200, background: 'var(--surface)', display: 'flex', flexDirection: 'column' } },
       h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '10px 10px', borderBottom: '1px solid var(--border)' } },
         h('button', { className: 'btn btn-ghost', style: btn, onClick: function () { window.history.back(); } }, '← Wróć'),
