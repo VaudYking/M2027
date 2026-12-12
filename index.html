@@ -7033,13 +7033,201 @@ var EngWords = (function () {
           h('button', { className: 'btn btn-primary', disabled: !total, onClick: apply }, 'Importuj' + (total ? ' (' + total + ')' : '')))));
   }
 
+  // ─── PORZĄDKI: duplikaty, przenoszenie słów, scalanie/usuwanie działów, emoji w nazwach ───
+  var EMOJI_RE; try { EMOJI_RE = new RegExp('^\\s*(\\p{Extended_Pictographic}|\\p{Emoji_Presentation})', 'u'); } catch (e) { EMOJI_RE = /^\s*[\u2190-\u2BFF\uD83C-\uD83E]/; }
+  var EMOJI_MAP = [
+    [/czas wolny|hobby|sport|gry/i, '🎮'], [/czas i miejsce|czas|godzin|data/i, '⏰'], [/pytani|zaimk/i, '❓'], [/przyimk/i, '📍'], [/łącznik|spójnik/i, '🔗'],
+    [/czasownik|formy|nieregularn|gramatyk/i, '⚙️'], [/człowiek|wygląd|charakter|osob/i, '👤'], [/uczuci|emocj|relacj/i, '❤️'], [/rodzin/i, '👪'],
+    [/dom|mieszkan/i, '🏠'], [/edukac|szkoł|nauk[ai] /i, '📚'], [/praca|zawod|kariera/i, '💼'], [/zakup|sklep|handel/i, '🛍️'],
+    [/żywieni|jedzeni|restaurac|kuchni|napoj/i, '🍽️'], [/podróż|transport|turystyk|wakacj/i, '✈️'], [/zdrowi|choroba|lekarz|ciał/i, '🏥'],
+    [/środowisk|przyrod|natur|pogod|zwierz/i, '🌍'], [/technolog|komputer|internet|nauka i technika/i, '💻'], [/ubrani|odzież|moda/i, '👗'],
+    [/państw|społeczeńs|polityk|prawo|przestęp/i, '🏛️'], [/kultur|rozrywk|film|muzyk|sztuk|teatr|media/i, '🎭'], [/email|e-mail|korespondenc|list/i, '✉️'],
+    [/obrazk|opis/i, '🖼️'], [/pieniąd|finans|bank/i, '💰'], [/kolor/i, '🎨'], [/liczb|matem/i, '🔢'], [/idiom|przysłow/i, '💡'], [/fraz|zwrot|wyrażen|zdani/i, '💬'],
+    [/przymiotnik|przysłów|przysłowek/i, '✨'], [/miast|budynk|okolic/i, '🏙️'], [/świat|globaln|problem/i, '🌐'], [/ważne|najważniejsze|podstaw/i, '⭐']
+  ];
+  function suggestEmoji(name) { for (var i = 0; i < EMOJI_MAP.length; i++) if (EMOJI_MAP[i][0].test(name)) return EMOJI_MAP[i][1]; return '📘'; }
+  function hasEmoji(name) { return EMOJI_RE.test(name || ''); }
+  function normEn(s) { return String(s || '').toLowerCase().replace(/[.,;:!?()"“”]/g, ' ').replace(/\s+/g, ' ').trim(); }
+
+  function Cleanup(p) {
+    var st = React.useState(function () { return JSON.parse(JSON.stringify(p.sections || [])); }), work = st[0], setWork = st[1];
+    var s2 = React.useState('dup'), tab = s2[0], setTab = s2[1];
+    var s3 = React.useState({}), keepSel = s3[0], setKeepSel = s3[1];
+    var s4 = React.useState({}), tgt = s4[0], setTgt = s4[1];
+    var s5 = React.useState({}), openSec = s5[0], setOpenSec = s5[1];
+    var s6 = React.useState({}), picked = s6[0], setPicked = s6[1];
+    var s7 = React.useState({}), emo = s7[0], setEmo = s7[1];
+    var s8 = React.useState({}), skip = s8[0], setSkip = s8[1];
+    var s9 = React.useState(null), renId = s9[0], setRenId = s9[1];
+    var s10 = React.useState(''), renVal = s10[0], setRenVal = s10[1];
+    var s11 = React.useState(''), newName = s11[0], setNewName = s11[1];
+    var srs = React.useMemo(function () { return srsLoad(); }, []);
+    function answers(id) { return srsWordStats(srs[id]).total; }
+
+    var groups = React.useMemo(function () {
+      var map = {};
+      work.forEach(function (s) { (s.words || []).forEach(function (w) { var k = normEn(w.en); if (!k) return; (map[k] = map[k] || []).push({ s: s, w: w }); }); });
+      return Object.keys(map).filter(function (k) { return map[k].length > 1; }).sort().map(function (k) { return { key: k, items: map[k] }; });
+    }, [work]);
+    function bestOf(g) {
+      var best = g.items[0];
+      g.items.forEach(function (x) { if (answers(x.w.id) > answers(best.w.id)) best = x; });
+      return best.w.id;
+    }
+    function mergeInto(prev, g, keepId) {
+      var keep = g.items.filter(function (x) { return x.w.id === keepId; })[0] || g.items[0];
+      var seen = [normEn(keep.w.pl)], extra = [], rm = {};
+      g.items.forEach(function (x) {
+        if (x.w.id === keep.w.id) return;
+        rm[x.w.id] = 1;
+        var n = normEn(x.w.pl);
+        if (n && !seen.some(function (q) { return q.indexOf(n) !== -1; })) { seen.push(n); extra.push((x.w.pl || '').trim()); }
+      });
+      return prev.map(function (s) {
+        return Object.assign({}, s, { words: (s.words || []).filter(function (w) { return !rm[w.id]; }).map(function (w) { return w.id === keep.w.id && extra.length ? Object.assign({}, w, { pl: ((w.pl || '').trim() + ', ' + extra.join(', ')) }) : w; }) });
+      });
+    }
+    function mergeOne(g) { setWork(function (prev) { return mergeInto(prev, g, keepSel[g.key] || bestOf(g)); }); }
+    function mergeAll() {
+      var vis = groups.filter(function (g) { return !skip[g.key]; });
+      if (!vis.length || !window.confirm('Scalić automatycznie ' + vis.length + ' grup duplikatów? Zostaje słowo, które najczęściej ćwiczyłeś (inne tłumaczenia dopisują się po przecinku).')) return;
+      setWork(function (prev) { return vis.reduce(function (acc, g) { return mergeInto(acc, g, keepSel[g.key] || bestOf(g)); }, prev); });
+    }
+    var extraCount = groups.reduce(function (n, g) { return n + g.items.length - 1; }, 0);
+
+    function move(fromId, toId, ids, removeFrom) {
+      setWork(function (prev) {
+        var moved = [];
+        var mid = prev.map(function (s) {
+          if (s.id !== fromId) return s;
+          var keep = [], words = s.words || [];
+          words.forEach(function (w) { if (!ids || ids[w.id]) moved.push(w); else keep.push(w); });
+          return Object.assign({}, s, { words: keep });
+        });
+        mid = mid.map(function (s) { return s.id === toId ? Object.assign({}, s, { words: (s.words || []).concat(moved) }) : s; });
+        return removeFrom ? mid.filter(function (s) { return s.id !== fromId; }) : mid;
+      });
+      setPicked({});
+    }
+    function removeSection(s) {
+      var n = (s.words || []).length;
+      if (n && !window.confirm('Usunąć dział „' + s.name + '” razem z ' + n + ' słowami? (Możesz też najpierw przenieść słowa do innego działu.)')) return;
+      setWork(function (prev) { return prev.filter(function (x) { return x.id !== s.id; }); });
+    }
+    function rename(id, name) { var n = name.trim(); if (n) setWork(function (prev) { return prev.map(function (s) { return s.id === id ? Object.assign({}, s, { name: n }) : s; }); }); setRenId(null); }
+    function addSection() { var n = newName.trim(); if (!n) return; setWork(function (prev) { return prev.concat([{ id: 'ws_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), name: n, words: [] }]); }); setNewName(''); }
+    var noEmoji = work.filter(function (s) { return !hasEmoji(s.name); });
+    function applyEmoji() {
+      setWork(function (prev) { return prev.map(function (s) { if (hasEmoji(s.name)) return s; var e = (emo[s.id] != null ? emo[s.id] : suggestEmoji(s.name)).trim(); return e ? Object.assign({}, s, { name: e + ' ' + s.name }) : s; }); });
+    }
+    var changed = JSON.stringify(work) !== JSON.stringify(p.sections || []);
+    var wordsBefore = (p.sections || []).reduce(function (n, s) { return n + (s.words || []).length; }, 0);
+    var wordsNow = work.reduce(function (n, s) { return n + (s.words || []).length; }, 0);
+
+    var pill = function (active) { return { padding: '7px 14px', borderRadius: 9, border: 'none', cursor: 'pointer', fontFamily: 'Syne', fontSize: 12, fontWeight: 600, background: active ? 'var(--eng)' : 'transparent', color: active ? '#fff' : 'var(--muted)', flex: 1 }; };
+    var small = { fontSize: 12, padding: '6px 10px' };
+    function secOptions(exceptId) { return [h('option', { key: '', value: '' }, 'Przenieś do…')].concat(work.filter(function (s) { return s.id !== exceptId; }).map(function (s) { return h('option', { key: s.id, value: s.id }, s.name + ' (' + (s.words || []).length + ')'); })); }
+
+    var body;
+    if (tab === 'dup') {
+      var vis = groups.filter(function (g) { return !skip[g.key]; });
+      body = h('div', null,
+        h('p', { style: { fontSize: 12, color: 'var(--muted)', lineHeight: 1.5, marginBottom: 10 } }, 'Słowa z tym samym angielskim wyrazem (także w różnych działach). Przy scalaniu zostaje to, które najczęściej ćwiczyłeś; inne tłumaczenia dopisują się po przecinku.'),
+        h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' } },
+          h('span', { style: { fontSize: 13 } }, groups.length ? 'Grup: ' + groups.length + ' · zbędnych słów: ' + extraCount : '🎉 Brak duplikatów'),
+          vis.length > 0 && h('button', { className: 'btn btn-primary', style: small, onClick: mergeAll }, 'Scal wszystkie automatycznie')),
+        vis.slice(0, 80).map(function (g) {
+          var kid = keepSel[g.key] || bestOf(g);
+          return h('div', { key: g.key, style: { background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 10, padding: '8px 10px', marginBottom: 6 } },
+            h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 } },
+              h('strong', { style: { fontSize: 13 } }, g.items[0].w.en),
+              h('div', { style: { display: 'flex', gap: 6 } },
+                h('button', { className: 'btn btn-ghost', style: small, onClick: function () { setSkip(Object.assign({}, skip, _defineProperty({}, g.key, true))); } }, 'Pomiń'),
+                h('button', { className: 'btn btn-primary', style: small, onClick: function () { mergeOne(g); } }, 'Scal'))),
+            g.items.map(function (x) {
+              return h('label', { key: x.w.id, style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, padding: '3px 0', cursor: 'pointer' } },
+                h('input', { type: 'radio', name: 'k_' + g.key, checked: kid === x.w.id, onChange: function () { setKeepSel(Object.assign({}, keepSel, _defineProperty({}, g.key, x.w.id))); }, style: { width: 16, height: 16, padding: 0, flexShrink: 0 } }),
+                h('span', { style: { flex: 1 } }, x.w.pl, h('span', { style: { color: 'var(--muted)' } }, '  ·  ' + x.s.name)),
+                answers(x.w.id) > 0 && h('span', { style: { color: 'var(--muted)', fontSize: 10 } }, answers(x.w.id) + '× ćw.'));
+            }));
+        }),
+        vis.length > 80 && h('div', { style: { fontSize: 12, color: 'var(--muted)' } }, 'Pokazano 80 pierwszych grup — po scaleniu pojawią się kolejne.'));
+    } else if (tab === 'sec') {
+      body = h('div', null,
+        h('div', { style: { display: 'flex', gap: 8, marginBottom: 12 } },
+          h('input', { value: newName, onChange: function (e) { setNewName(e.target.value); }, placeholder: 'Nowy dział (np. 🎓 Matura – słowa kluczowe)', onKeyDown: function (e) { if (e.key === 'Enter') addSection(); }, style: { fontSize: 13 } }),
+          h('button', { className: 'btn btn-primary', style: small, onClick: addSection }, '+ Dodaj')),
+        work.map(function (s) {
+          var n = (s.words || []).length, isOpen = !!openSec[s.id], to = tgt[s.id] || '';
+          var chosen = (s.words || []).filter(function (w) { return picked[w.id]; }).length;
+          return h('div', { key: s.id, style: { background: 'var(--surface2)', border: '1px solid ' + (n === 0 ? 'rgba(245,158,11,.4)' : 'var(--border)'), borderRadius: 10, padding: '8px 10px', marginBottom: 6 } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+              renId === s.id
+                ? h('input', { autoFocus: true, value: renVal, onChange: function (e) { setRenVal(e.target.value); }, onKeyDown: function (e) { if (e.key === 'Enter') rename(s.id, renVal); if (e.key === 'Escape') setRenId(null); }, onBlur: function () { rename(s.id, renVal); }, style: { flex: 1, fontSize: 13 } })
+                : h('span', { style: { flex: 1, fontWeight: 600, fontSize: 13, minWidth: 120 } }, s.name, n === 0 && h('span', { style: { color: '#f59e0b', fontWeight: 400, fontSize: 11 } }, '  · pusty')),
+              h('span', { style: { fontSize: 11, color: 'var(--muted)', fontFamily: 'JetBrains Mono' } }, n + ' słów'),
+              h('button', { className: 'btn btn-ghost', style: small, onClick: function () { setRenId(s.id); setRenVal(s.name); } }, '✏️'),
+              n > 0 && h('button', { className: 'btn btn-ghost', style: small, onClick: function () { setOpenSec(Object.assign({}, openSec, _defineProperty({}, s.id, !isOpen))); } }, isOpen ? '▲ Słowa' : '▼ Słowa'),
+              h('button', { className: 'btn btn-ghost', style: Object.assign({}, small, { color: 'var(--math)' }), onClick: function () { removeSection(s); } }, '🗑')),
+            h('div', { style: { display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' } },
+              h('select', { value: to, onChange: function (e) { setTgt(Object.assign({}, tgt, _defineProperty({}, s.id, e.target.value))); }, style: { flex: '1 1 180px', width: 'auto', fontSize: 12 } }, secOptions(s.id)),
+              n > 0 && h('button', { className: 'btn btn-ghost', style: small, disabled: !to, onClick: function () { move(s.id, to, null, true); } }, 'Przenieś wszystko i usuń dział'),
+              isOpen && chosen > 0 && h('button', { className: 'btn btn-primary', style: small, disabled: !to, onClick: function () { move(s.id, to, picked, false); } }, 'Przenieś zaznaczone (' + chosen + ')')),
+            isOpen && h('div', { style: { marginTop: 8, maxHeight: 260, overflowY: 'auto', borderTop: '1px solid var(--border)', paddingTop: 6 } }, (s.words || []).map(function (w) {
+              return h('label', { key: w.id, style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, padding: '3px 0', cursor: 'pointer' } },
+                h('input', { type: 'checkbox', checked: !!picked[w.id], onChange: function () { setPicked(Object.assign({}, picked, _defineProperty({}, w.id, !picked[w.id]))); }, style: { width: 16, height: 16, padding: 0, flexShrink: 0 } }),
+                h('span', null, w.pl + ' — ' + w.en));
+            })));
+        }));
+    } else {
+      body = h('div', null,
+        noEmoji.length === 0 ? h('div', { style: { fontSize: 13, color: '#4ade80' } }, '🎉 Wszystkie działy mają emoji.') : h('div', null,
+          h('p', { style: { fontSize: 12, color: 'var(--muted)', marginBottom: 10 } }, 'Działy bez emoji w nazwie. Podpowiedź dobrana po nazwie — możesz ją zmienić, zanim klikniesz „Dodaj”.'),
+          noEmoji.map(function (s) {
+            var val = emo[s.id] != null ? emo[s.id] : suggestEmoji(s.name);
+            return h('div', { key: s.id, style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 } },
+              h('input', { value: val, onChange: function (e) { setEmo(Object.assign({}, emo, _defineProperty({}, s.id, e.target.value))); }, style: { width: 56, textAlign: 'center', fontSize: 16 } }),
+              h('span', { style: { fontSize: 13 } }, s.name));
+          }),
+          h('button', { className: 'btn btn-primary', style: { marginTop: 8 }, onClick: applyEmoji }, 'Dodaj emoji do ' + noEmoji.length + ' działów')));
+    }
+
+    return h('div', { className: 'modal-overlay', onClick: function (e) { if (e.target === e.currentTarget) p.onClose(); } },
+      h('div', { className: 'modal-box fade-in', style: { maxWidth: 760 } },
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 } },
+          h('h3', { style: { fontFamily: 'Syne' } }, '🧹 Porządki w słówkach'),
+          h('button', { className: 'btn btn-ghost', style: { padding: '4px 10px' }, onClick: p.onClose }, '✕')),
+        h('div', { style: { fontSize: 12, color: 'var(--muted)', marginBottom: 10 } }, 'Dział(y): ' + (p.sections || []).length + ' → ' + work.length + ' · słów: ' + wordsBefore + ' → ' + wordsNow + '. Zmiany zapisują się dopiero po „Zapisz porządki”, a potem można je cofnąć.'),
+        h('div', { style: { display: 'flex', gap: 4, background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 11, padding: 4, marginBottom: 12 } },
+          h('button', { style: pill(tab === 'dup'), onClick: function () { setTab('dup'); } }, 'Duplikaty' + (groups.length ? ' (' + groups.length + ')' : '')),
+          h('button', { style: pill(tab === 'sec'), onClick: function () { setTab('sec'); } }, 'Działy'),
+          h('button', { style: pill(tab === 'emo'), onClick: function () { setTab('emo'); } }, 'Emoji' + (noEmoji.length ? ' (' + noEmoji.length + ')' : ''))),
+        h('div', { style: { maxHeight: '52vh', overflowY: 'auto', paddingRight: 2 } }, body),
+        h('div', { style: { display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 } },
+          h('button', { className: 'btn btn-ghost', onClick: p.onClose }, 'Anuluj'),
+          h('button', { className: 'btn btn-primary', disabled: !changed, onClick: function () { p.onApply(work, { before: wordsBefore, after: wordsNow, secBefore: (p.sections || []).length, secAfter: work.length }); } }, 'Zapisz porządki'))));
+  }
+
   function Wrapper(props) {
     var a = React.useState(0), k = a[0], setK = a[1];
     var b = React.useState(false), open = b[0], setOpen = b[1];
     var c = React.useState(null), msg = c[0], setMsg = c[1];
+    var d = React.useState(false), cleanOpen = d[0], setCleanOpen = d[1];
+    var bkKey = props.labels ? 'engWordsBackup_sql' : 'engWordsBackup_v1';
+    var hasBackup = false; try { hasBackup = !!localStorage.getItem(bkKey); } catch (e) {}
+    function undo() {
+      try {
+        var bk = JSON.parse(localStorage.getItem(bkKey));
+        if (!bk || !Array.isArray(bk.sections)) return;
+        if (!window.confirm('Cofnąć ostatnie porządki (stan z ' + new Date(bk.ts).toLocaleString('pl-PL') + ')? Słowa dodane po porządkach zostaną usunięte.')) return;
+        props.onChange(bk.sections); localStorage.removeItem(bkKey); setK(k + 1); setMsg('Cofnięto porządki.');
+      } catch (e) {}
+    }
     return h(React.Fragment, null,
-      h('div', { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginBottom: 10, flexWrap: 'wrap' } },
-        msg && h('span', { style: { fontSize: 12, color: '#4ade80' } }, msg),
+      h('div', { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' } },
+        msg && h('span', { style: { fontSize: 12, color: '#4ade80', marginRight: 'auto' } }, msg),
+        hasBackup && h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: undo }, '↩ Cofnij porządki'),
+        h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { setCleanOpen(true); setMsg(null); } }, '🧹 Porządki'),
         h('button', { className: 'btn btn-primary', style: { fontSize: 12 }, onClick: function () { setOpen(true); setMsg(null); } }, '📥 Importuj listę słów')),
       open && h(Panel, {
         sections: props.data || [], labels: props.labels, defaultOrder: props.labels && props.labels.importOrder,
@@ -7047,6 +7235,15 @@ var EngWords = (function () {
         onApply: function (updated, added, skipped) {
           props.onChange(updated); setK(k + 1); setOpen(false);
           setMsg('Dodano ' + added + ' słów' + (skipped ? ', pominięto duplikaty: ' + skipped : '') + '.');
+        }
+      }),
+      cleanOpen && h(Cleanup, {
+        sections: props.data || [],
+        onClose: function () { setCleanOpen(false); },
+        onApply: function (updated, sum) {
+          try { localStorage.setItem(bkKey, JSON.stringify({ ts: Date.now(), sections: props.data || [] })); } catch (e) {}
+          props.onChange(updated); setK(k + 1); setCleanOpen(false);
+          setMsg('Porządki zapisane: działy ' + sum.secBefore + ' → ' + sum.secAfter + ', słowa ' + sum.before + ' → ' + sum.after + '.');
         }
       }),
       h(EngWordsInner, Object.assign({}, props, { key: k })));
