@@ -7305,10 +7305,15 @@ var EngSentences = function EngSentences(props) {
     arr[i] = val; t[key] = arr;
     patch(w, { t: t });
   };
+  var secKey = function (s) { return { id: 'sec_' + s.id, en: '' }; };
+  var secHidden = function (s) { return !!(byId['sec_' + s.id] || {}).skip; };
+  var hiddenWord = {};
+  words.forEach(function (s) { if (secHidden(s)) (s.words || []).forEach(function (w) { hiddenWord[w.id] = true; }); });
+  var stateOf = function (w) { return hiddenWord[w.id] ? 'skip' : status(byId[w.id]); };
   var all = [];
   words.forEach(function (s) { (s.words || []).forEach(function (w) { if (norm(w.en)) all.push(w); }); });
   var totals = { todo: 0, done: 0, skip: 0 };
-  all.forEach(function (w) { totals[status(byId[w.id])]++; });
+  all.forEach(function (w) { totals[stateOf(w)]++; });
   var q = norm(query);
   var muted = { color: 'var(--muted)', fontSize: 12 };
 
@@ -7319,7 +7324,8 @@ var EngSentences = function EngSentences(props) {
         h('div', { style: { flex: 1, minWidth: 0 } },
           h('div', { style: { fontFamily: 'Syne', fontWeight: 600, fontSize: 15 } }, w.en),
           h('div', { style: muted }, w.pl)),
-        h('span', { className: 'pill', style: { fontSize: 11, color: status(e) === 'done' ? '#22c55e' : 'var(--muted)' } }, status(e) === 'skip' ? 'pominięte' : count(e) + '/12'),
+        h('span', { className: 'pill', style: { fontSize: 11, color: stateOf(w) === 'done' ? '#22c55e' : 'var(--muted)' } }, stateOf(w) === 'skip' ? 'ukryte' : count(e) + '/12'),
+        !hiddenWord[w.id] && h('button', { className: 'btn btn-ghost', style: { fontSize: 11, padding: '4px 8px' }, onClick: function (ev) { ev.stopPropagation(); patch(w, { skip: !(e && e.skip) }); setOpenWord(null); } }, e && e.skip ? 'Przywróć' : 'Ukryj'),
         h('span', { style: muted }, open ? '▲' : '▼')),
       open && h('div', { style: { marginTop: 12 } },
         KEYS.map(function (key, ti) {
@@ -7333,24 +7339,22 @@ var EngSentences = function EngSentences(props) {
                 style: { width: '100%', boxSizing: 'border-box', fontSize: 14, padding: '8px 12px', marginBottom: 6, resize: 'vertical', fontFamily: 'Outfit,sans-serif' }
               });
             }));
-        }),
-        h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { patch(w, { skip: !(e && e.skip) }); setOpenWord(null); } },
-          e && e.skip ? 'Przywróć słowo' : 'Pomiń – nie da się ułożyć zdań')));
+        })));
   };
 
   return h('div', null,
     h('h3', { style: { fontFamily: 'Syne', fontSize: 18, marginBottom: 12 } }, '💬 Zdania'),
     h('input', { value: query, placeholder: 'Szukaj słowa…', onChange: function (ev) { setQuery(ev.target.value); }, style: { width: '100%', boxSizing: 'border-box', marginBottom: 8 } }),
     h('div', { style: { display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' } },
-      [['todo', 'Do zrobienia'], ['done', 'Gotowe'], ['skip', 'Pominięte']].map(function (f) {
+      [['todo', 'Do zrobienia'], ['done', 'Gotowe'], ['skip', 'Ukryte']].map(function (f) {
         return h('button', { key: f[0], className: 'btn ' + (filter === f[0] ? 'btn-primary' : 'btn-ghost'), style: { fontSize: 12 }, onClick: function () { setFilter(f[0]); setOpenWord(null); } }, f[1] + ' ' + totals[f[0]]);
       })),
     !all.length && h('p', { style: muted }, 'Dodaj słowa w zakładce Słowa, pojawią się tutaj.'),
     words.map(function (s) {
       var list = (s.words || []).filter(function (w) {
         if (!norm(w.en)) return false;
-        if (q) return norm(w.en + ' ' + w.pl).indexOf(q) !== -1;
-        return w.id === openWord || status(byId[w.id]) === filter;
+        if (q) return (stateOf(w) === 'skip') === (filter === 'skip') && norm(w.en + ' ' + w.pl).indexOf(q) !== -1;
+        return w.id === openWord || stateOf(w) === filter;
       });
       if (!list.length) return null;
       var open = !!q || openSec === s.id;
@@ -7358,6 +7362,7 @@ var EngSentences = function EngSentences(props) {
         h('div', { style: { display: 'flex', gap: 10, cursor: 'pointer' }, onClick: function () { setOpenSec(open ? null : s.id); } },
           h('span', { style: { fontFamily: 'Syne', fontWeight: 600, fontSize: 15, flex: 1 } }, s.name),
           h('span', { className: 'pill', style: { fontSize: 11 } }, list.length),
+          h('button', { className: 'btn btn-ghost', style: { fontSize: 11, padding: '4px 8px' }, onClick: function (ev) { ev.stopPropagation(); patch(secKey(s), { skip: !secHidden(s) }); setOpenWord(null); } }, secHidden(s) ? 'Przywróć dział' : 'Ukryj dział'),
           h('span', { style: muted }, open ? '▲' : '▼')),
         open && h('div', { style: { marginTop: 12 } }, list.map(renderWord)));
     }),
