@@ -11483,7 +11483,8 @@ var PolRozprawka = function PolRozprawka(_ref_r) {
 
 // ─── MATH WARMUP ──────────────────────────────────────────────────────────────
 
-var MathWarmup = function MathWarmup() {
+var MathWarmup = function MathWarmup(props) {
+  var subject = props.subject;
   var STORAGE_KEY = 'mathWarmupRecords';
   var CUSTOM_KEY = 'mathWarmupCustom';
   var CATEGORIES = [
@@ -11491,6 +11492,7 @@ var MathWarmup = function MathWarmup() {
     {id:'sub', label:'Odejmowanie', sym:'-'},
     {id:'mul', label:'Mnożenie', sym:'×'},
     {id:'div', label:'Dzielenie', sym:'÷'},
+    {id:'mix', label:'Losowe', sym:'🎲'},
     {id:'custom', label:'Własne', sym:'✎'},
   ];
   var LEVELS = [
@@ -11521,7 +11523,30 @@ var MathWarmup = function MathWarmup() {
   function saveCustomList(list) {
     try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(list)); } catch(e) {}
   }
-  var _cu0 = useState(loadCustom), customList = _cu0[0], setCustomList = _cu0[1];
+  // lista i zakresy są w danych przedmiotu, więc synchronizują się z Supabase
+  var customList = subject.warmupCustom !== undefined ? subject.warmupCustom : loadCustom();
+  function store(p) { props.onUpdate(Object.assign({}, subject, p)); }
+  function setCustomList(list) { store({ warmupCustom: list }); }
+  var OPS = CATEGORIES.slice(0, 4);
+  var ranges = subject.warmupRanges || { add: { on: true, min: 1, max: 20 }, sub: { on: true, min: 1, max: 20 }, mul: { on: true, min: 2, max: 10 }, div: { on: true, min: 2, max: 10 } };
+  var activeOps = OPS.filter(function (o) { return ranges[o.id].on; });
+  function setRange(op, key, val) {
+    var next = Object.assign({}, ranges);
+    next[op] = Object.assign({}, ranges[op]); next[op][key] = val;
+    store({ warmupRanges: next });
+  }
+  function genMix(op) {
+    var lo = Math.max(1, parseInt(ranges[op].min, 10) || 1), hi = Math.max(1, parseInt(ranges[op].max, 10) || 10);
+    if (lo > hi) { var t = lo; lo = hi; hi = t; }
+    function rnd() { return lo + Math.floor(Math.random() * (hi - lo + 1)); }
+    var x = rnd(), y = rnd();
+    if (op === 'add') return { q: x + ' + ' + y, ans: x + y };
+    if (op === 'sub') return { q: x + ' - ' + y, ans: x - y };
+    if (op === 'mul') return { q: x + ' × ' + y, ans: x * y };
+    return { q: (x * y) + ' ÷ ' + y, ans: x };
+  }
+  var levelKey = cat === 'custom' ? 'custom' : cat === 'mix' ? activeOps.map(function (o) { return o.id + ranges[o.id].min + '-' + ranges[o.id].max; }).join(',') : maxN;
+  var blocked = (cat === 'custom' && customList.length === 0) || (cat === 'mix' && activeOps.length === 0);
   var _cu1 = useState(''), newCustomQ = _cu1[0], setNewCustomQ = _cu1[1];
   var _cu2 = useState(''), newCustomAns = _cu2[0], setNewCustomAns = _cu2[1];
 
@@ -11589,6 +11614,10 @@ var MathWarmup = function MathWarmup() {
       var pool = customList.slice().sort(function(){ return Math.random()-.5; });
       var n = Math.min(qCount, pool.length);
       for (var i=0; i<n; i++) qs.push({q: pool[i].q, ans: pool[i].ans});
+    } else if (cat === 'mix') {
+      var bag = [];
+      for (var k=0; k<qCount && activeOps.length; k++) bag.push(activeOps[k % activeOps.length].id);
+      bag.sort(function(){ return Math.random()-.5; }).forEach(function (op) { qs.push(genMix(op)); });
     } else {
       for (var j=0; j<qCount; j++) qs.push(genQuestion(cat, maxN));
     }
@@ -11614,7 +11643,7 @@ var MathWarmup = function MathWarmup() {
           var t = (Date.now()-startTime)/1000;
           setElapsed(t);
           var score = newResults.filter(function(r){return r.ok;}).length;
-          saveRecord(cat, cat==='custom'?'custom':maxN, score, questions.length, t);
+          saveRecord(cat, levelKey, score, questions.length, t);
           setPhase('result');
         } else {
           setQIdx(qIdx+1);
@@ -11630,7 +11659,7 @@ var MathWarmup = function MathWarmup() {
         var t = (Date.now()-startTime)/1000;
         setElapsed(t);
         var score2 = newResults.filter(function(r){return r.ok;}).length;
-        saveRecord(cat, cat==='custom'?'custom':maxN, score2, questions.length, t);
+        saveRecord(cat, levelKey, score2, questions.length, t);
         setTimeout(function(){ setPhase('result'); }, 200);
       } else {
         setQIdx(qIdx+1);
@@ -11644,7 +11673,7 @@ var MathWarmup = function MathWarmup() {
   }
 
   var catInfo = CATEGORIES.find(function(c){return c.id===cat;});
-  var rec = getRecord(cat, cat==='custom'?'custom':maxN);
+  var rec = getRecord(cat, levelKey);
 
   if (phase === 'menu') return React.createElement('div', {style:{padding:'8px 0'}},
     React.createElement('div', {style:{display:'flex',gap:8,flexWrap:'wrap',marginBottom:20}},
@@ -11662,7 +11691,17 @@ var MathWarmup = function MathWarmup() {
         }, c.sym+' '+c.label);
       })
     ),
-    cat !== 'custom' && React.createElement('div', {style:{marginBottom:20}},
+    cat === 'mix' && React.createElement('div', {style:{marginBottom:20}},
+      OPS.map(function (o) {
+        var num = function (key, label) { return React.createElement('label', {style:{display:'flex',alignItems:'center',gap:6,fontSize:13,color:'var(--muted)'}}, label, React.createElement('input', { type:'number', min:1, value:ranges[o.id][key], disabled:!ranges[o.id].on, onChange:function(e){ setRange(o.id, key, e.target.value); }, style:{width:72} })); };
+        return React.createElement('div', {key:o.id, style:{display:'flex',alignItems:'center',gap:12,marginBottom:8,flexWrap:'wrap'}},
+          React.createElement('label', {style:{display:'flex',alignItems:'center',gap:8,width:140,cursor:'pointer'}},
+            React.createElement('input', {type:'checkbox', checked:ranges[o.id].on, onChange:function(e){ setRange(o.id, 'on', e.target.checked); }, style:{width:'auto'}}), o.sym + ' ' + o.label),
+          num('min','od'), num('max','do'));
+      }),
+      React.createElement('div', {style:{fontSize:12,color:'var(--muted)'}}, 'Przy dzieleniu zakres dotyczy dzielnika i wyniku.')
+    ),
+    cat !== 'custom' && cat !== 'mix' && React.createElement('div', {style:{marginBottom:20}},
       React.createElement('div', {style:{display:'flex',justifyContent:'space-between',marginBottom:8}},
         React.createElement('span', {style:{color:'var(--muted)',fontSize:13}}, 'Zakres liczb:'),
         React.createElement('span', {style:{color:'var(--math)',fontWeight:600,fontSize:14}}, 'do '+maxN)
@@ -11743,13 +11782,13 @@ var MathWarmup = function MathWarmup() {
     ),
     React.createElement('button', {
       onClick:startGame,
-      disabled: cat==='custom' && customList.length===0,
+      disabled: blocked,
       style:{
-        background: (cat==='custom' && customList.length===0) ? 'var(--surface3)' : 'var(--math)',
-        color: (cat==='custom' && customList.length===0) ? 'var(--muted)' : '#fff',
+        background: blocked ? 'var(--surface3)' : 'var(--math)',
+        color: blocked ? 'var(--muted)' : '#fff',
         border:'none',padding:'12px 32px',
         borderRadius:12,fontSize:16,fontWeight:600,
-        cursor: (cat==='custom' && customList.length===0) ? 'not-allowed' : 'pointer',
+        cursor: blocked ? 'not-allowed' : 'pointer',
         width:'100%',
         fontFamily:'Outfit,sans-serif',letterSpacing:'.5px'
       }
@@ -11763,7 +11802,7 @@ var MathWarmup = function MathWarmup() {
     return React.createElement('div', {style:{padding:'8px 0'}},
       React.createElement('div', {style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16}},
         React.createElement('span', {style:{color:'var(--muted)',fontSize:13}}, (qIdx+1)+' / '+questions.length),
-        React.createElement('span', {style:{color:'var(--math)',fontSize:13,fontWeight:600}}, catInfo.label + (cat!=='custom' ? (' · do '+maxN) : '')),
+        React.createElement('span', {style:{color:'var(--math)',fontSize:13,fontWeight:600}}, catInfo.label + (cat!=='custom' && cat!=='mix' ? (' · do '+maxN) : '')),
         React.createElement('button', {onClick:function(){setPhase('menu');},style:{background:'none',border:'none',color:'var(--muted)',cursor:'pointer',fontSize:13}}, '✕ Przerwij')
       ),
       React.createElement('div', {style:{height:4,background:'var(--surface3)',borderRadius:2,marginBottom:28}},
@@ -11806,7 +11845,7 @@ var MathWarmup = function MathWarmup() {
     var score2 = results.filter(function(r){return r.ok;}).length;
     var pct2 = Math.round(score2/results.length*100);
     var t2 = elapsed.toFixed(1);
-    var rec2 = getRecord(cat, cat==='custom'?'custom':maxN);
+    var rec2 = getRecord(cat, levelKey);
     var isRecord = rec2 && rec2.pct === pct2 && Math.round(rec2.time) === Math.round(elapsed);
     return React.createElement('div', {style:{padding:'8px 0'}},
       React.createElement('div', {style:{textAlign:'center',marginBottom:24}},
@@ -11875,7 +11914,7 @@ var MathView = function MathView(_ref_math) {
         React.createElement('h3', {style:{fontFamily:'Syne,sans-serif',fontSize:18,marginBottom:6}}, 'Rozgrzewka matematyczna'),
         React.createElement('p', {style:{color:'var(--muted)',fontSize:14}}, 'Szybkie działania na czas. Rekordy zapisują się automatycznie dla każdej kategorii i poziomu trudności.')
       ),
-      React.createElement(MathWarmup, null)
+      React.createElement(MathWarmup, {subject:subject, onUpdate:onUpdate})
     ),
     mathTab==='sheets' && React.createElement(SheetsTab,{sheets:subject.sheets||[],color:'var(--math)',onUpdate:function(v){onUpdate(Object.assign({},subject,{sheets:v}));}})
   );
