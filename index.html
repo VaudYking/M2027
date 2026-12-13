@@ -7292,8 +7292,9 @@ var EngWords = (function () {
       } catch (e) {}
     }
     return h(React.Fragment, null,
-      h('div', { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' } },
-        msg && h('span', { style: { fontSize: 12, color: '#4ade80', marginRight: 'auto' } }, msg),
+      h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 14 } },
+        !props.labels && h(WordsExport, { words: props.data }),
+        msg && h('span', { style: { fontSize: 12, color: '#4ade80', gridColumn: '1 / -1' } }, msg),
         hasBackup && h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: undo }, '↩ Cofnij porządki'),
         !props.labels && JSON.stringify(fixWordList(props.data || [])) !== JSON.stringify(props.data || []) && h('button', { className: 'btn btn-primary', style: { fontSize: 12 }, onClick: function () {
           if (!window.confirm('Poprawić błędy i uporządkować działy?')) return;
@@ -9812,10 +9813,10 @@ var WordsExport = function WordsExport(p) {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
   }
-  return h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 } },
+  return h(React.Fragment, null,
     h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: copy }, '📋 Kopiuj listę'),
     h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: download }, '⬇️ Pobierz TXT'),
-    h('span', { style: { fontSize: 12, color: 'var(--muted)' } }, msg));
+    msg && h('span', { style: { fontSize: 12, color: 'var(--muted)', gridColumn: '1 / -1' } }, msg));
 };
 
 /* ---------- ENGLISH VIEW MAIN ---------- */
@@ -10022,7 +10023,7 @@ var EnglishView = function EnglishView(_ref25) {
   })), /*#__PURE__*/React.createElement("div", {
     className: "fade-in",
     key: tab
-  }, tab === 'words' && React.createElement(WordsExport, { words: eng.words }), tab === 'words' && /*#__PURE__*/React.createElement(EngWords, {
+  }, tab === 'words' && /*#__PURE__*/React.createElement(EngWords, {
     data: eng.words,
     topics: eng.topics,
     onChange: function onChange(v) {
