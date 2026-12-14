@@ -9011,6 +9011,200 @@ var EngFlashcards = function EngFlashcards(_ref21) {
 
 
 /* ---------- QUIZ SŁÓWEK – NOWY ─────────────────────────────────────────────── */
+// zdania do quizu "W zdaniu": fragment w [ ] to uczone słowo
+var QUIZ_SENTENCES = (function () {
+var t = `[According to the text], Anna lives alone.
+[From the text we learn that] Tom is a chef.
+[Which is TRUE]?
+[Which is NOT TRUE]?
+[What happened] at school yesterday?
+[Why did he decide to] leave?
+[What is the reason for] her anger?
+[What does the author suggest]?
+[What is the main purpose] of the email?
+[What is the best title] for the text?
+[What can we conclude] from the story?
+[What does the speaker mean]?
+[Which statement is correct]?
+[What does the text refer to]?
+[The author mentions] his childhood.
+[The speaker describes] her trip.
+[The text is about] healthy food.
+[It turned out that] he was right.
+It rained, and [as a result] we stayed home.
+I study hard [in order to] pass.
+We will [eventually] find a house.
+I [finally] passed my driving test.
+Call a doctor [immediately].
+I have [recently] changed schools.
+She had [previously] worked in a bank.
+[Suddenly] the lights went out.
+I have [already] eaten.
+Are you [still] at school?
+Dinner is cooking. [Meanwhile], set the table.
+We ate and went for a walk [afterwards].
+Wash your hands [before] lunch.
+Let's meet [after] school.
+I fell asleep [during] the film.
+I have lived here [since] 2020.
+Wait here [until] I come back.
+[Although] it was cold, we swam.
+I was tired. [However], I went out.
+It was late, [therefore] we took a taxi.
+Have some tea [instead].
+Tickets are still [available].
+This film is not [suitable] for children.
+The concert was very [successful].
+It is a [popular] song.
+It is [unusual] to see snow in May.
+We had an [unexpected] guest.
+It is [necessary] to book early.
+This phone is too [expensive].
+The bed is very [comfortable].
+The exam was [difficult].
+Mum is [worried] about me.
+I was [disappointed] with the result.
+We were [surprised] by the news.
+The kids are [excited] about the trip.
+Smoking is [harmful].
+This app is really [useful].
+Is it [safe] to swim here?
+I buy bread at a [local] shop.
+The bus was [crowded].
+He is a [reliable] friend.
+Do you have any work [experience]?
+This is a great [opportunity].
+Learning Chinese is a [challenge].
+What is the [reason] for the delay?
+The [purpose] of the visit is unknown.
+I got a good [result].
+One [advantage] of cycling is fitness.
+The main [disadvantage] is the price.
+His [behaviour] was strange.
+It was a difficult [situation].
+The [event] starts at six.
+Winning was a great [achievement].
+It was a hard [decision].
+Everyone can make a [mistake].
+Can you give me some [advice]?
+I need more [information].
+We have a good [relationship].
+We must protect the [environment].
+There is a big [improvement] in your English.
+The gym has new [equipment].
+You have no [choice].
+Stress has a bad [effect] on sleep.
+Free lunch is a [benefit] of this job.
+I have a [problem] with my laptop.
+We found a [solution].
+The party was a great [success].
+The plan was a complete [failure].
+I have a nice [memory] of that day.
+Scientists do [research] on sleep.
+What will [happen] next?
+I can't [decide] what to wear.
+You can [choose] any seat.
+My parents [allow] me to go out.
+I [suggest] taking a taxi.
+They [offer] free delivery.
+We [provide] all materials.
+I want to [improve] my English.
+Shops [increase] prices in summer.
+We should [reduce] waste.
+You may [discover] a new talent.
+Can you [explain] this rule?
+[Describe] the picture.
+I [recommend] this book.
+Teachers [encourage] us to read.
+Try to [avoid] mistakes.
+I can [manage] on my own.
+You will [receive] an email soon.
+I [spend] a lot on games.
+I [earn] some money in summer.
+My friends always [support] me.
+Now I [realize] my mistake.
+We will [reach] the city by noon.
+Did you [notice] her new haircut?
+Prices [include] breakfast.
+Our plans [depend on] the weather.
+Helmets [protect] your head.
+Some jobs [require] patience.
+I [expect] good news.
+I would like to [order] a pizza.
+We need to [book] tickets.
+I [prefer] tea to coffee.
+I have to [prepare] dinner.
+We [organize] a party every year.
+Let's [meet] at five.
+Can I [borrow] your pen?
+Can you [lend] me some money?
+Please [bring] your ID.
+Don't forget to [take] an umbrella.
+How can I [get] a ticket?
+I [need] your help.
+[Try] this cake!
+I [enjoy] swimming.
+I have to [cancel] the meeting.
+Can I [change] my order?
+We [share] a room.
+I feel [nervous] before exams.
+She is [stressed] at work.
+He was [frustrated] with the slow internet.
+I am [confused] by this question.
+We felt [relieved] after the test.
+My [classmate] sits next to me.
+Don't [fall out with] your friends.
+It is easy to [make friends] here.
+I can [deal with] stress.
+Our [neighbour] has a dog.
+A [relative] of mine lives in London.
+Our [friendship] is strong.
+I [get along with] my sister.
+We [spend time together] on Sundays.
+I [take care of] my grandma.
+They want to [get married] in June.
+They may [break up] soon.
+Why do you always [argue]?
+You should [apologise] to her.
+I [trust] my best friend.
+I want to [invite] you to my party.
+It takes time to [get to know] people.
+It is easy to [fall in love].
+Let's [keep in touch].
+My parents are [proud] of me.
+Children should [behave] well.
+I am looking for a [job].
+He has a [part-time job].
+She wants a [full-time job].
+It is a [well-paid] position.
+My uncle is [unemployed].
+I want to [earn money] in summer.
+You can [gain experience] as a waiter.
+What [qualifications] do you have?
+My [duties] include cleaning.
+The [salary] is good.
+I want to [apply for a job].
+I have a job [interview] today.
+My [employer] is very kind.
+I [work] in a shop.
+The hourly [wage] is low.
+Every [employee] gets a discount.
+Don't [spend money] on useless things.
+I try to [save money].
+My [workplace] is near home.
+My [colleague] helped me.
+My [boss] is on holiday.
+She runs a small [company].
+[Unemployment] is falling.
+He got a [promotion].
+My grandpa will [retire] next year.
+I plan a [career] in IT.`;
+var norm = function (x) { return (x || '').toLowerCase().replace(/[.?!…]/g, '').trim(); };
+var map = {};
+t.split('\n').forEach(function (line) { var m = line.match(/\[([^\]]+)\]/); if (m) map[norm(m[1])] = line; });
+return { get: function (en) { return map[norm(en)] || null; } };
+})();
+
 var EngQuiz = function EngQuiz(_ref23) {
   var data = _ref23.data, onChange = _ref23.onChange, wordsData = _ref23.wordsData;
 
@@ -9059,17 +9253,22 @@ var EngQuiz = function EngQuiz(_ref23) {
           return qDeckType.indexOf(st) !== -1;
         });
       }
+      if (qMode==='sentence') {
+        var withS = pool.filter(function(w){ return QUIZ_SENTENCES.get(w.en); });
+        if (withS.length) pool = withS;
+      }
       pool = pool.sort(function(){return Math.random()-.5;}).slice(0, qCount);
     }
     return pool.map(function(w) {
-      var isTyping = qMode==='typing' || (qMode==='mixed' && Math.random()>.5);
-      var dir = qDir==='random'?(Math.random()>.5?'pl2en':'en2pl'):qDir;
+      var isTyping = qMode==='typing';
+      var sent = qMode==='sentence' ? QUIZ_SENTENCES.get(w.en) : null;
+      var dir = sent ? 'en2pl' : qDir==='random'?(Math.random()>.5?'pl2en':'en2pl'):qDir;
       var question = dir==='pl2en'?w.pl:w.en;
       var correct = dir==='pl2en'?w.en:w.pl;
       // Generuj dystraktorów
       var others = base.filter(function(x){return x.id!==w.id;}).sort(function(){return Math.random()-.5;}).slice(0,3);
       var opts = [correct].concat(others.map(function(x){return dir==='pl2en'?x.en:x.pl;})).sort(function(){return Math.random()-.5;});
-      return { w, question, correct, opts, correctIdx:opts.indexOf(correct), dir, typing:isTyping };
+      return { w, sent, question, correct, opts, correctIdx:opts.indexOf(correct), dir, typing:isTyping };
     });
   }
 
@@ -9139,7 +9338,7 @@ var EngQuiz = function EngQuiz(_ref23) {
       React.createElement('div',{style:{marginBottom:14}},
         React.createElement('div',{style:{fontSize:12,color:'var(--muted)',marginBottom:8,fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Tryb odpowiedzi'),
         React.createElement('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr 1fr',gap:8}},
-          [{id:'multi',label:'🔘 Wielokrotny wybór',desc:'4 opcje do wyboru'},{id:'typing',label:'⌨️ Wpisywanie',desc:'Wpisz z klawiatury'},{id:'mixed',label:'🔀 Mieszany',desc:'Losowo oba typy'}].map(function(m) {
+          [{id:'multi',label:'🔘 Wielokrotny wybór',desc:'4 opcje do wyboru'},{id:'typing',label:'⌨️ Wpisywanie',desc:'Wpisz z klawiatury'},{id:'sentence',label:'💬 W zdaniu',desc:'Słowo w zdaniu'}].map(function(m) {
             var a=qMode===m.id;
             return React.createElement('button',{key:m.id,onClick:function(){setQMode(m.id);},style:{
               padding:'10px 10px',borderRadius:10,border:'1px solid '+(a?'var(--eng)':'var(--border)'),
@@ -9232,7 +9431,7 @@ var EngQuiz = function EngQuiz(_ref23) {
         React.createElement('div',{style:{fontSize:11,color:'var(--muted)',marginBottom:8}},
           cur.dir==='pl2en'?lbl(_ref23.labels,'qAskA','🇵🇱 Przetłumacz na angielski'):lbl(_ref23.labels,'qAskB','🇬🇧 Przetłumacz na polski')
         ),
-        React.createElement('div',{style:{fontFamily:'Syne,sans-serif',fontSize:24,fontWeight:700,color:'var(--text)'}},(cur.question)),
+        React.createElement('div',{style:{fontFamily:'Syne,sans-serif',fontSize:24,fontWeight:700,color:'var(--text)'}},cur.sent ? cur.sent.split(/[\[\]]/).map(function(part,i){ return i===1 ? React.createElement('mark',{key:i,style:{background:'rgba(59,130,246,.3)',color:'#93c5fd',borderRadius:6,padding:'0 5px'}},part) : part; }) : (cur.question)),
         React.createElement('div',{style:{fontSize:11,color:'var(--muted)',marginTop:6}},(cur.w.secName))
       ),
       cur.typing ? React.createElement('div',null,
