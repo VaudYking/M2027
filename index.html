@@ -11118,6 +11118,17 @@ var OralEnglish = function OralEnglish(props) {
           onClear: function () { setMsgs(id, n, function () { return []; }); }
         })));
   }
+  // przechodzenie po tym samym zadaniu w kolejnych zestawach (w kółko)
+  function pager() {
+    if (!mode || sets.length < 2) return null;
+    var i = sets.indexOf(set), count = sets.length;
+    function go(j) { setSel(sets[(j + count) % count].id); window.scrollTo(0, 0); }
+    var st = { flex: 1, fontSize: 13, padding: '12px 6px' };
+    return h('div', { style: { display: 'flex', gap: 8, margin: '0 0 12px' } },
+      h('button', { className: 'btn btn-ghost', style: st, onClick: function () { go(i - 1); } }, '← Poprzedni'),
+      h('button', { className: 'btn btn-ghost', style: st, onClick: function () { go(i + 1 + Math.floor(Math.random() * (count - 1))); } }, '🎲 Losowy'),
+      h('button', { className: 'btn btn-ghost', style: st, onClick: function () { go(i + 1); } }, 'Następny →'));
+  }
   return h('div', null,
     h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
       ['Całe zestawy', 'Zadanie 1', 'Zadanie 2', 'Zadanie 3'].map(function (l, i) { return chip(i, l, mode === i, function () { setMode(i); }); })),
@@ -11126,7 +11137,10 @@ var OralEnglish = function OralEnglish(props) {
       chip('add', '+ Nowy zestaw', false, add)),
     !set ? h('p', { style: { color: 'var(--muted)' } }, 'Dodaj pierwszy zestaw, a potem w każdym zadaniu wgraj zdjęcie z poleceniem.') :
       h('div', null,
+        mode ? h('div', { style: { fontWeight: 700, marginBottom: 8 } }, set.name + ' (' + (sets.indexOf(set) + 1) + ' z ' + sets.length + ')') : null,
+        pager(),
         (mode ? [mode] : [1, 2, 3]).map(task),
+        pager(),
         h('button', { className: 'btn btn-ghost', style: { fontSize: 12, color: '#ef4444' }, onClick: function () {
           if (window.confirm('Usunąć „' + set.name + '” razem ze zdjęciami?')) save(function (l) { return l.filter(function (x) { return x.id !== set.id; }); });
         } }, 'Usuń ten zestaw')));
