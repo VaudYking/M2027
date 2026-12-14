@@ -9278,7 +9278,7 @@ var EngQuiz = function EngQuiz(_ref23) {
     if (!qAnswered || qPhase !== 'quiz') return;
     var last = qResults[qResults.length - 1];
     if (!last) return;
-    var t = setTimeout(function () { nextRef.current(); }, last.ok ? 0 : 1500);
+    var t = setTimeout(function () { nextRef.current(); }, last.ok ? 500 : 1500);
     return function () { clearTimeout(t); };
   }, [qAnswered, qIdx, qPhase]);
   var qInputRef = useRef(null);
