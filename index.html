@@ -9272,6 +9272,16 @@ var EngQuiz = function EngQuiz(_ref23) {
   var _q9 = useState([]), qResults = _q9[0], setQResults = _q9[1];
   var _q10 = useState(''), qTyping = _q10[0], setQTyping = _q10[1];
   var _q11 = useState(null), qTypingResult = _q11[0], setQTypingResult = _q11[1];
+  // po odpowiedzi quiz sam idzie dalej: dobra szybko, literówka i błąd wolniej
+  var nextRef = React.useRef(null); nextRef.current = nextQ;
+  React.useEffect(function () {
+    if (!qAnswered || qPhase !== 'quiz') return;
+    var last = qResults[qResults.length - 1];
+    if (!last) return;
+    var exact = !last.typing || typoNorm(last.given) === typoNorm(last.correct);
+    var t = setTimeout(function () { nextRef.current(); }, last.ok ? (exact ? 900 : 2500) : 3500);
+    return function () { clearTimeout(t); };
+  }, [qAnswered, qIdx, qPhase]);
   var qInputRef = useRef(null);
   var qIqRef = useRef(false), qReq = useRef({});
 
