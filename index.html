@@ -391,6 +391,7 @@
   /* Desktop — hide mobile nav */
   @media(min-width:769px) {
     .mobile-nav { display: none !important; }
+    .only-mobile { display: none !important; }
   }
 
   /* Attach menu (aparat vs galeria) */
@@ -1648,9 +1649,22 @@ async function uploadEngDataImagesToStorage(subjects) {
     return Object.assign({}, item, { img: url });
   }));
 
+  var newOral = await Promise.all((engData.oral || []).map(async function(set) {
+    var tasks = {};
+    for (var n of Object.keys(set.tasks || {})) {
+      tasks[n] = await Promise.all(set.tasks[n].map(async function(m) {
+        if (!m.src || !m.src.startsWith || !m.src.startsWith('data:image')) return m;
+        var url = await uploadSingleImageToStorage(m.src, 'engdata/oral', m.id || ('or_' + Date.now()));
+        return Object.assign({}, m, { src: url });
+      }));
+    }
+    return Object.assign({}, set, { tasks: tasks });
+  }));
+
   return Object.assign({}, cleanedSubjects, {
     english: Object.assign({}, eng, {
       engData: Object.assign({}, engData, {
+        oral: newOral,
         imageDesc: newImageDesc,
         email: newEmail
       })
@@ -1804,7 +1818,12 @@ function prepareForStorage(data) {
       // Czyść engData.imageDesc i engData.email jeśli to english
       engData: subj.engData ? _objectSpread(_objectSpread({}, subj.engData), {}, {
         imageDesc: (subj.engData.imageDesc || []).map(stripEngItem),
-        email: (subj.engData.email || []).map(stripEngItem)
+        email: (subj.engData.email || []).map(stripEngItem),
+        oral: (subj.engData.oral || []).map(function (set) {
+          var tasks = {};
+          Object.keys(set.tasks || {}).forEach(function (n) { tasks[n] = strip(set.tasks[n]); });
+          return Object.assign({}, set, { tasks: tasks });
+        })
       }) : subj.engData,
       // Czyść polData.{lektury,motywy,zadania,rozprawka}.chat jeśli to polish
       polData: subj.polData ? _objectSpread(_objectSpread({}, subj.polData), {}, {
@@ -11041,9 +11060,93 @@ var INITIAL_ROZPRAWKA = {
 var INITIAL_USTNA = [];
 
 // ─── POLISH VIEW ──────────────────────────────────────────────────────────────
+// zakładka Ustna: angielski (zestawy 3 zadań) i polski
+var OralTimer = function OralTimer(p) {
+  var h = React.createElement;
+  var st = React.useState(null), end = st[0], setEnd = st[1];
+  var tk = React.useState(0), tick = tk[1];
+  React.useEffect(function () { if (!end) return; var i = setInterval(function () { tick(Date.now()); }, 500); return function () { clearInterval(i); }; }, [end]);
+  var left = end ? Math.max(0, Math.round((end - Date.now()) / 1000)) : p.min * 60;
+  return h('button', { className: 'btn btn-ghost', style: { fontFamily: 'JetBrains Mono', fontSize: 14, marginBottom: 10, color: end && !left ? '#ef4444' : 'var(--text)' }, onClick: function () { setEnd(end ? null : Date.now() + p.min * 60000); } },
+    (end ? '⏹ ' : '▶ ') + Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2));
+};
+
+var OralEnglish = function OralEnglish(props) {
+  var h = React.createElement, subject = props.subject, MIN = [3, 4, 5];
+  var latest = React.useRef(subject); latest.current = subject;
+  var sets = ((subject.engData || {}).oral) || [];
+  var m = React.useState(0), mode = m[0], setMode = m[1];
+  var s = React.useState(null), selId = s[0], setSel = s[1];
+  var o = React.useState(1), openTask = o[0], setOpenTask = o[1];
+  var set = sets.filter(function (x) { return x.id === selId; })[0] || sets[0];
+  function save(fn) {
+    var cur = latest.current, ed = cur.engData || {};
+    latest.current = Object.assign({}, cur, { engData: Object.assign({}, ed, { oral: fn(ed.oral || []) }) });
+    props.onUpdate(latest.current);
+  }
+  function add() {
+    var id = 'oral_' + Date.now();
+    save(function (l) { return l.concat([{ id: id, name: 'Zestaw ' + (l.length + 1), tasks: {} }]); });
+    setSel(id);
+  }
+  function setMsgs(id, n, fn) {
+    save(function (l) {
+      return l.map(function (x) {
+        if (x.id !== id) return x;
+        var t = Object.assign({}, x.tasks); t[n] = fn(t[n] || []);
+        return Object.assign({}, x, { tasks: t });
+      });
+    });
+  }
+  function chip(key, label, on, click) {
+    return h('button', { key: key, className: 'btn ' + (on ? 'btn-primary' : 'btn-ghost'), style: { fontSize: 13 }, onClick: click }, label);
+  }
+  function task(n) {
+    var open = mode === n || openTask === n, id = set.id;
+    return h('div', { key: id + '_' + n, className: 'card', style: { marginBottom: 12 } },
+      h('div', { style: { display: 'flex', cursor: 'pointer', fontFamily: 'Syne', fontWeight: 700 }, onClick: function () { if (!mode) setOpenTask(open ? 0 : n); } },
+        h('span', { style: { flex: 1 } }, 'Zadanie ' + n), h('span', { style: { fontSize: 12, color: 'var(--muted)' } }, MIN[n - 1] + ' min')),
+      open && h('div', { style: { marginTop: 10 } },
+        h(OralTimer, { min: MIN[n - 1] }),
+        h(PolChat, {
+          messages: (set.tasks || {})[n] || [], color: 'var(--eng)',
+          onSend: function (msg) {
+            var clean = Object.assign({}, msg); delete clean.__replace;
+            setMsgs(id, n, function (l) { return l.some(function (x) { return x.id === clean.id; }) ? l.map(function (x) { return x.id === clean.id ? clean : x; }) : l.concat([clean]); });
+          },
+          onDelete: function (mid) { setMsgs(id, n, function (l) { return l.filter(function (x) { return x.id !== mid; }); }); },
+          onClear: function () { setMsgs(id, n, function () { return []; }); }
+        })));
+  }
+  return h('div', null,
+    h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 } },
+      ['Całe zestawy', 'Zadanie 1', 'Zadanie 2', 'Zadanie 3'].map(function (l, i) { return chip(i, l, mode === i, function () { setMode(i); }); })),
+    h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 } },
+      sets.map(function (x) { return chip(x.id, x.name, set && set.id === x.id, function () { setSel(x.id); }); }),
+      chip('add', '+ Nowy zestaw', false, add)),
+    !set ? h('p', { style: { color: 'var(--muted)' } }, 'Dodaj pierwszy zestaw, a potem w każdym zadaniu wgraj zdjęcie z poleceniem.') :
+      h('div', null,
+        (mode ? [mode] : [1, 2, 3]).map(task),
+        h('button', { className: 'btn btn-ghost', style: { fontSize: 12, color: '#ef4444' }, onClick: function () {
+          if (window.confirm('Usunąć „' + set.name + '” razem ze zdjęciami?')) save(function (l) { return l.filter(function (x) { return x.id !== set.id; }); });
+        } }, 'Usuń ten zestaw')));
+};
+
+var OralView = function OralView(props) {
+  var h = React.createElement;
+  var l = React.useState('en'), lang = l[0], setLang = l[1];
+  return h('div', { className: 'fade-in' },
+    h('div', { style: { display: 'flex', gap: 8, marginBottom: 16 } },
+      [['en', '🇬🇧 Angielski'], ['pl', '🇵🇱 Polski']].map(function (x) {
+        return h('button', { key: x[0], className: 'btn ' + (lang === x[0] ? 'btn-primary' : 'btn-ghost'), style: { flex: 1 }, onClick: function () { setLang(x[0]); } }, x[1]);
+      })),
+    lang === 'en' ? (props.english && h(OralEnglish, { subject: props.english, onUpdate: props.onUpdate }))
+      : (props.polish && h(PolishView, { subject: props.polish, onUpdate: props.onUpdate, only: 'ustna' })));
+};
+
 var PolishView = function PolishView(_ref_pol) {
   var subject = _ref_pol.subject, onUpdate = _ref_pol.onUpdate;
-  var _pt = useState('lektury'), polTab = _pt[0], setPolTab = _pt[1];
+  var _pt = useState(_ref_pol.only || 'lektury'), polTab = _pt[0], setPolTab = _pt[1];
   var polData = subject.polData || {};
   var latestSubj = React.useRef(subject); latestSubj.current = subject;
 
@@ -11063,10 +11166,10 @@ var PolishView = function PolishView(_ref_pol) {
   function updRozprawka(fn){ var pd=curPD(); savePolData(Object.assign({},pd,{rozprawka:fn(pd.rozprawka||INITIAL_ROZPRAWKA)})); }
   function updUstna(fn){ var pd=curPD(); savePolData(Object.assign({},pd,{ustna:fn(pd.ustna||INITIAL_USTNA)})); }
 
-  var TABS=[{id:'lektury',l:'Lektury',e:'📖'},{id:'dzialy',l:'Działy',e:'📚'},{id:'motywy',l:'Motywy',e:'🎭'},{id:'zadania',l:'Zadania',e:'✏️'},{id:'rozprawka',l:'Rozprawka',e:'📝'},{id:'ustna',l:'Ustna',e:'🎤'},{id:'sheets',l:'Arkusze',e:'📄'}];
+  var TABS=[{id:'lektury',l:'Lektury',e:'📖'},{id:'dzialy',l:'Działy',e:'📚'},{id:'motywy',l:'Motywy',e:'🎭'},{id:'zadania',l:'Zadania',e:'✏️'},{id:'rozprawka',l:'Rozprawka',e:'📝'},{id:'sheets',l:'Arkusze',e:'📄'}];
 
   return React.createElement('div',{className:'fade-in'},
-    React.createElement('div',{style:{display:'flex',gap:0,marginBottom:20,borderBottom:'1px solid var(--border)',overflowX:'auto'}},
+    !_ref_pol.only && React.createElement('div',{style:{display:'flex',gap:0,marginBottom:20,borderBottom:'1px solid var(--border)',overflowX:'auto'}},
       TABS.map(function(t){
         var a=polTab===t.id;
         return React.createElement('button',{key:t.id,onClick:function(){setPolTab(t.id);},style:{
@@ -16515,7 +16618,7 @@ function App() {
     id: 'sql',
     label: 'SQL',
     icon: 'trophy'
-  }, {
+  }, {id: 'ustna', label: 'Ustna', icon: 'chat'}, {
     id: 'tracker',
     label: 'Tracker',
     icon: 'timer'
@@ -16556,7 +16659,8 @@ function App() {
         chatData: state.chatData || { math: [], polish: [], english: [] },
         onUpdate: updateChatData
       })),
-      /*#__PURE__*/React.createElement('div', {style: hide('diary')}, /*#__PURE__*/React.createElement(DiaryView, null), /*#__PURE__*/React.createElement(DiaryView2, null), /*#__PURE__*/React.createElement(ShopView, null)),
+      /*#__PURE__*/React.createElement('div', {style: hide('diary')}, /*#__PURE__*/React.createElement(DiaryView, null), /*#__PURE__*/React.createElement(DiaryView2, null), /*#__PURE__*/React.createElement(ShopView, null), React.createElement('button', {className: 'btn btn-ghost only-mobile', style: {width: '100%', marginTop: 16, padding: 14}, onClick: function () { setView('god'); window.scrollTo(0, 0); }}, '🕒 God')),
+      React.createElement('div', {style: hide('ustna')}, React.createElement(OralView, {english: state.subjects.english, polish: state.subjects.polish, onUpdate: updateSubject})),
       /*#__PURE__*/React.createElement('div', {style: hide('god')}, /*#__PURE__*/React.createElement(GodView, null)),
       /*#__PURE__*/React.createElement('div', {style: hide('check')}, /*#__PURE__*/React.createElement(CheckView, null)),
       /*#__PURE__*/React.createElement('div', {style: hide('sql')}, (state.subjects.sql || INITIAL_SUBJECTS.sql) && /*#__PURE__*/React.createElement(SqlView, {
@@ -16573,7 +16677,7 @@ function App() {
         subject: state.subjects.polish,
         onUpdate: updateSubject
       })),
-      view && !['dashboard','tracker','english','chat','diary','god','math','polish','sql'].includes(view) && state.subjects[view] &&
+      view && !['dashboard','tracker','english','chat','diary','god','ustna','math','polish','sql'].includes(view) && state.subjects[view] &&
         /*#__PURE__*/React.createElement(GenericSubjectView, {
           subject: state.subjects[view],
           onUpdate: updateSubject,
@@ -16603,7 +16707,7 @@ function App() {
     id: 'sql',
     label: 'SQL',
     icon: 'trophy'
-  }, {
+  }, {id: 'ustna', label: 'Ustna', icon: 'chat'}, {
     id: 'tracker',
     label: 'Tracker',
     icon: 'timer'
@@ -16615,10 +16719,6 @@ function App() {
     id: 'diary',
     label: 'Dziennik',
     icon: 'book'
-  }, {
-    id: 'god',
-    label: 'God',
-    icon: 'timer'
   }, {
     id: 'check',
     label: 'Check',
