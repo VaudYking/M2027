@@ -7001,12 +7001,11 @@ function fixWordList(sections) {
     t.name = title; return t;
   };
   var merge = function (names, title, id) {
-    if (!names.some(find)) return;
-    var t = ensure(names, title, id);
-    names.forEach(function (n) {
-      var s = find(n);
-      if (s && s !== t) { t.words = (t.words || []).concat(s.words || []); S.splice(S.indexOf(s), 1); }
-    });
+    var all = names.concat([plain(title)]);
+    var hit = S.filter(function (s) { return all.indexOf(plain(s.name)) !== -1; });
+    if (!hit.length || !S.some(function (s) { return names.indexOf(plain(s.name)) !== -1; })) return;
+    var t = hit[0]; t.name = title;
+    hit.slice(1).forEach(function (s) { t.words = (t.words || []).concat(s.words || []); S.splice(S.indexOf(s), 1); });
   };
   merge(['Przymiotniki i określenia', 'Przymiotniki'], '✨ Przymiotniki', 'ws_fix_adj');
   merge(['Czasowniki', 'Najważniejsze czasowniki'], '⏰ Czasowniki', 'ws_fix_verb');
@@ -7038,6 +7037,34 @@ function fixWordList(sections) {
         if (!first) { first = w; return true; }
         if (k === 'robbery') first.pl = 'kradzież, rabunek';
         if (!first.status && w.status) first.status = w.status;
+        return false;
+      });
+    });
+  });
+  // drugi etap: mniej, większych działów
+  merge(['Słowa określające czas i kolejność', 'Najważniejsze – Czas i miejsce', 'Dni Tygodnia', 'Miesiące'], '⏰ Czas, dni i miesiące');
+  merge(['Słowa opisujące sytuacje i wydarzenia', 'Rzeczowniki'], '📘 Rzeczowniki i sytuacje');
+  merge(['Czasowniki', 'Najważniejsze – Czasowniki i formy'], '⚙️ Czasowniki');
+  merge(['Przydatne zwroty', 'Email i korespondencja'], '✉️ Zwroty i email');
+  merge(['Łączniki', 'Najważniejsze – Dodatkowe słowa', 'Najważniejsze – Pytania'], '🔗 Łączniki i pytania');
+  merge(['Wyrażenia z przyimkami', 'Najważniejsze – Przyimki'], '📍 Przyimki');
+  merge(['Zamawianie', 'Żywienie'], '🍽️ Jedzenie i zamawianie');
+  merge(['Czas wolny', 'Kultura i rozrywka', 'Organizacja, jedzenie'], '🎭 Czas wolny i kultura');
+  merge(['Zakupy', 'Ubrania'], '🛍️ Zakupy i ubrania');
+  merge(['Dom i mieszkanie', 'Miasto i okolica'], '🏠 Dom i miasto');
+  merge(['Państwo i społeczeństwo', 'Przestępstwa'], '🏛️ Państwo i przestępstwa');
+  // synonimy: zostaje prostsza forma (tylko gdy ona też jest na liście)
+  [['eventually','finally'],['afterwards','after'],['moreover','also'],['fortunately','luckily'],['what about','how about'],['wage','salary'],['grade','mark'],
+   ['pass an exam','pass'],['fail an exam','fail'],['reservation','booking'],['faulty','broken'],['not working properly','not working'],['spend time together','spend time'],
+   ['travel abroad','abroad'],['miss a train','miss'],['earn money','earn'],['in the centre','in the middle']].forEach(function (pair) {
+    var norm = function (x) { return key(x).replace(/[.?!…]/g, ''); };
+    var kept = null;
+    S.forEach(function (s) { (s.words || []).forEach(function (w) { if (!kept && norm(w.en) === pair[1]) kept = w; }); });
+    if (!kept) return;
+    S.forEach(function (s) {
+      s.words = (s.words || []).filter(function (w) {
+        if (norm(w.en) !== pair[0]) return true;
+        if (!kept.status && w.status) kept.status = w.status;
         return false;
       });
     });
