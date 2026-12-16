@@ -7042,17 +7042,8 @@ function fixWordList(sections) {
     });
   });
   // drugi etap: mniej, większych działów
-  merge(['Słowa określające czas i kolejność', 'Najważniejsze – Czas i miejsce', 'Dni Tygodnia', 'Miesiące'], '⏰ Czas, dni i miesiące');
   merge(['Słowa opisujące sytuacje i wydarzenia', 'Rzeczowniki'], '📘 Rzeczowniki i sytuacje');
-  merge(['Czasowniki', 'Najważniejsze – Czasowniki i formy'], '⚙️ Czasowniki');
-  merge(['Przydatne zwroty', 'Email i korespondencja'], '✉️ Zwroty i email');
-  merge(['Łączniki', 'Najważniejsze – Dodatkowe słowa', 'Najważniejsze – Pytania'], '🔗 Łączniki i pytania');
-  merge(['Wyrażenia z przyimkami', 'Najważniejsze – Przyimki'], '📍 Przyimki');
   merge(['Zamawianie', 'Żywienie'], '🍽️ Jedzenie i zamawianie');
-  merge(['Czas wolny', 'Kultura i rozrywka', 'Organizacja, jedzenie'], '🎭 Czas wolny i kultura');
-  merge(['Zakupy', 'Ubrania'], '🛍️ Zakupy i ubrania');
-  merge(['Dom i mieszkanie', 'Miasto i okolica'], '🏠 Dom i miasto');
-  merge(['Państwo i społeczeństwo', 'Przestępstwa'], '🏛️ Państwo i przestępstwa');
   // synonimy: zostaje prostsza forma (tylko gdy ona też jest na liście)
   [['eventually','finally'],['afterwards','after'],['moreover','also'],['fortunately','luckily'],['what about','how about'],['wage','salary'],['grade','mark'],
    ['pass an exam','pass'],['fail an exam','fail'],['reservation','booking'],['faulty','broken'],['not working properly','not working'],['spend time together','spend time'],
@@ -7069,6 +7060,44 @@ function fixWordList(sections) {
       });
     });
   });
+  // etap 3: duże działy dzielimy na tematy (słowa przenoszone po angielskiej nazwie, ID zostają)
+  var splitNorm = function (x) { return key(x).replace(/[.?!…]/g, '').replace(/\u2019/g, "'"); };
+  var split = function (keys, title) {
+    var set = keys.split('|'), go = [];
+    S.forEach(function (s) {
+      if (plain(s.name).toLowerCase() === plain(title).toLowerCase()) return;
+      s.words = (s.words || []).filter(function (w) { if (set.indexOf(splitNorm(w.en)) !== -1) { go.push(w); return false; } return true; });
+    });
+    if (!go.length) return;
+    var t = S.filter(function (s) { return plain(s.name).toLowerCase() === plain(title).toLowerCase(); })[0];
+    if (!t) { t = { id: 'ws_split_' + splitNorm(plain(title)).replace(/[^a-z0-9ąćęłńóśźż]+/g, '_'), name: title, words: [] }; S.push(t); }
+    t.words = (t.words || []).concat(go);
+  };
+  split("monday|tuesday|wednesday|thursday|friday|saturday|sunday", "📅 Dni tygodnia");
+  split("january|february|march|april|may|june|july|august|september|october|november|december", "🗓️ Miesiące");
+  split("although|however|therefore|instead|in addition|in fact", "🔗 Łączniki");
+  split("because|so|that's why|also|but|for example|especially|firstly|probably|definitely|actually|if", "🔗 Łączniki");
+  split("which|whose|whom|what time|how much|how many|how often|how long|almost|enough|together|alone|just|even|more|less", "❓ Pytania i dodatkowe słowa");
+  split("am|is|are|was|were|will be|have|has|had|do|does|did|can|could|should|must|would", "🔤 Czasowniki posiłkowe i formy");
+  split("order|book|prefer|prepare|organize|meet|borrow|lend|bring|take|get|need|try|enjoy|cancel|change|share", "⚙️ Czasowniki – codzienne");
+  split("i believe that|i would like to|i would prefer|what do you think about|how about|let's|we should|we could|i agree with you|i don't agree|that's a good idea|that sounds great|i'm not sure|it depends|maybe you're right|i have another idea|the problem is that", "💬 Zwroty do dyskusji");
+  split("place|meeting|party|invitation|guests|schedule|date|time|price|ticket|nearby|in advance", "🎉 Organizacja i spotkania");
+  split("in the box|in the room|in the middle|in the city|in the building|in the countryside|in the world|in prison|at the doctor's|at the end|at the corner|on the way to|on television|on the radio|on the table|on the wall", "📍 Wyrażenia z przyimkami");
+  split("in|on|at|to|from|with|without|for|about|of|under|over|between|behind|in front of|next to|everywhere|somewhere|nowhere", "📍 Przyimki");
+  split("married|adult|teenager|childhood|fringe|moustache|tan|thin|wrinkles|cheerful|honest|rude|lonely|shocked", "👤 Człowiek – dodatkowe");
+  split("lawn|pavement|playground|bin|airport|district|pond|square|estate agent|fence|gate", "🏙️ Miasto i okolica");
+  split("fridge|washing machine|dishwasher|remote control|kettle|iron|oven|sink|dry the dishes|water the plants|duvet|heater|heating|leak|broken", "🧹 Sprzęt i prace domowe");
+  split("t-shirt|jeans|jacket|shoes|formal|casual|try on|fit|size|coat|earrings|handbag|jewellery|ring|socks|wellies|baggy|checkered|tight", "👗 Ubrania");
+  split("burgle|forge|mugging|pickpocket|shoplift|smuggle|steal|kidnapping|murder|robbery|burglar|arson|harassment|ransom|scam|launder|innocent|guilty|legal|illegal|court|lawyer|trial|judge|offender|commit a crime|against the law|intentionally|demand|by force|crime|thief|police station", "🚓 Przestępstwa i sąd");
+  // poprawki tłumaczeń
+  S.forEach(function (s) { (s.words || []).forEach(function (w) {
+    if (splitNorm(w.en) === 'robbery') w.pl = 'rabunek, napad';
+    if (splitNorm(w.en) === 'return') w.pl = w.pl.replace('Oddać', 'oddać');
+  }); });
+  // nazwy działów, które po wyjęciu słów zostały jako reszta
+  var RENAME = { 'Czas, dni i miesiące': '⏰ Czas i kolejność', 'Czasowniki': '⚙️ Czasowniki – matura', 'Zwroty i email': '✉️ Email i opowiadanie', 'Czas wolny i kultura': '🎭 Czas wolny i kultura', 'Człowiek – wygląd i charakter': '👤 Wygląd i charakter', 'Dom i miasto': '🏠 Dom i mieszkanie', 'Zakupy i ubrania': '🛍️ Zakupy', 'Państwo i przestępstwa': '🏛️ Państwo i społeczeństwo', 'Łączniki i pytania': '🔗 Łączniki' };
+  S.forEach(function (s) { if (RENAME[plain(s.name)]) s.name = RENAME[plain(s.name)]; });
+  S = S.filter(function (s) { return (s.words || []).length || plain(s.name) === 'Kartkówka' && false; });
   return S.filter(function (s) { return plain(s.name) !== 'Kartkówka' || s.words.length; });
 }
 
@@ -9478,9 +9507,9 @@ var EngQuiz = function EngQuiz(_ref23) {
       React.createElement('div',{style:{marginBottom:20}},
         React.createElement('div',{style:{display:'flex',justifyContent:'space-between',marginBottom:8}},
           React.createElement('span',{style:{fontSize:12,color:'var(--muted)',fontWeight:600,textTransform:'uppercase',letterSpacing:'.05em'}},'Liczba pytań'),
-          React.createElement('span',{style:{color:'var(--eng)',fontWeight:600,fontSize:13}},(qCount)+' / '+pool2.length+' dostępnych')
+          React.createElement('span',{style:{color:'var(--eng)',fontWeight:600,fontSize:13}},Math.min(qCount,(qMode==='sentence' && pool2.some(function(w){return QUIZ_SENTENCES.get(w.en);}) ? pool2.filter(function(w){return QUIZ_SENTENCES.get(w.en);}).length : pool2.length))+' / '+(qMode==='sentence' && pool2.some(function(w){return QUIZ_SENTENCES.get(w.en);}) ? pool2.filter(function(w){return QUIZ_SENTENCES.get(w.en);}).length : pool2.length)+' dostępnych')
         ),
-        React.createElement('input',{type:'range',min:5,max:Math.max(5,pool2.length),step:1,value:Math.min(qCount,pool2.length),
+        React.createElement('input',{type:'range',min:Math.min(5,(qMode==='sentence' && pool2.some(function(w){return QUIZ_SENTENCES.get(w.en);}) ? pool2.filter(function(w){return QUIZ_SENTENCES.get(w.en);}).length : pool2.length)),max:(qMode==='sentence' && pool2.some(function(w){return QUIZ_SENTENCES.get(w.en);}) ? pool2.filter(function(w){return QUIZ_SENTENCES.get(w.en);}).length : pool2.length),step:1,value:Math.min(qCount,(qMode==='sentence' && pool2.some(function(w){return QUIZ_SENTENCES.get(w.en);}) ? pool2.filter(function(w){return QUIZ_SENTENCES.get(w.en);}).length : pool2.length)),
           onChange:function(e){setQCount(Number(e.target.value));},style:{width:'100%'}})
       ),
       React.createElement('button',{onClick:startQuiz,disabled:pool2.length<1,style:{
