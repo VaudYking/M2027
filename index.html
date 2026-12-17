@@ -8913,7 +8913,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
         React.createElement('button',{
           onClick:endSessionEarly,
           title:'Zakończ i pokaż wyniki',
-          style:{background:'none',border:'1px solid var(--border)',borderRadius:7,color:'var(--muted)',cursor:'pointer',fontSize:11,padding:'3px 8px',fontFamily:'Outfit,sans-serif'}
+          style:{background:'rgba(239,68,68,.15)',border:'1px solid #ef4444',color:'#ef4444',borderRadius:8,cursor:'pointer',fontWeight:700,fontSize:12,padding:'5px 10px',fontFamily:'Outfit,sans-serif'}
         },'Zakończ ⏹')
       ),
       // Progress
@@ -8973,7 +8973,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
         ),
         React.createElement('button',{
           onClick:endSessionEarly,
-          style:{background:'none',border:'1px solid var(--border)',borderRadius:7,color:'var(--muted)',cursor:'pointer',fontSize:11,padding:'3px 8px',fontFamily:'Outfit,sans-serif'}
+          style:{background:'rgba(239,68,68,.15)',border:'1px solid #ef4444',color:'#ef4444',borderRadius:8,cursor:'pointer',fontWeight:700,fontSize:12,padding:'5px 10px',fontFamily:'Outfit,sans-serif'}
         },'Zakończ ⏹')
       ),
       React.createElement('div',{style:{height:4,background:'var(--surface3)',borderRadius:2,marginBottom:20}},
@@ -9527,7 +9527,7 @@ var EngQuiz = function EngQuiz(_ref23) {
       React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12}},
         React.createElement('span',{style:{color:'var(--muted)',fontSize:13}},'Pytanie '+(qIdx+1)+' / '+qDeck.length),
         React.createElement('span',{style:{fontSize:11,color:'var(--muted)'}},(cur.typing?'⌨️ Wpisz':'🔘 Wybierz')),
-        React.createElement('button',{onClick:function(){setQPhase('menu');},style:{background:'none',border:'none',color:'var(--muted)',cursor:'pointer',fontSize:13}},'✕')
+        React.createElement('button',{onClick:function(){setQPhase('menu');},style:{background:'rgba(239,68,68,.15)',border:'1px solid #ef4444',color:'#ef4444',borderRadius:8,cursor:'pointer',fontWeight:700,fontSize:15,padding:'5px 12px'}},'✕')
       ),
       React.createElement('div',{style:{height:4,background:'var(--surface3)',borderRadius:2,marginBottom:20}},
         React.createElement('div',{style:{height:4,width:Math.round(qIdx/qDeck.length*100)+'%',background:'var(--eng)',borderRadius:2,transition:'width .3s'}})
@@ -10335,7 +10335,7 @@ var EnglishView = function EnglishView(_ref25) {
     onChange: function onChange(v) {
       return updateEngData('words', v);
     }
-  }), tab === 'flashcards' && /*#__PURE__*/React.createElement(EngFlashcards, {
+  }), React.createElement('div', { style: { display: tab === 'flashcards' ? 'block' : 'none' } }, React.createElement(EngFlashcards, {
     wordsData: eng.words,
     onWordStatusChange: function(secId, wId, status) {
       var updated = (eng.words||[]).map(function(s) {
@@ -10347,13 +10347,13 @@ var EnglishView = function EnglishView(_ref25) {
       });
       updateEngData('words', updated);
     }
-  }), tab === 'quiz' && /*#__PURE__*/React.createElement(EngQuiz, {
+  })), React.createElement('div', { style: { display: tab === 'quiz' ? 'block' : 'none' } }, React.createElement(EngQuiz, {
     data: eng.quiz || [],
     onChange: function onChange(v) {
       return updateEngData('quiz', v);
     },
     wordsData: eng.words
-  }), tab === 'sentences' && /*#__PURE__*/React.createElement(EngSentences, {
+  })), tab === 'sentences' && /*#__PURE__*/React.createElement(EngSentences, {
     data: eng.sentences,
     words: eng.words,
     topics: eng.topics,
