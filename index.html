@@ -7465,7 +7465,6 @@ function senCheck(text, ti, kind, word) {
   if (/\ba\s+[aeiou]/i.test(raw) && !/\ba\s+(uni|use|one|euro)/i.test(raw)) P('Przed samogłoską używamy „an”, np. „an apple”.');
   if (kind === 2 && !/\?$/.test(raw)) P('Pytanie kończymy znakiem zapytania.');
   if (kind !== 2 && /\?$/.test(raw)) P('To jest pytanie, a ćwiczysz ' + (kind === 0 ? 'zdanie twierdzące' : 'przeczenie') + '.');
-  if (kind !== 2 && !/[.!]$/.test(raw)) P('Zdanie kończymy kropką.');
   var neg = has('not') || has('never');
   if (kind === 0 && neg) P('To jest zdanie twierdzące, więc bez „not” i „n\'t”.');
   if (kind === 1 && !neg) P('Przeczenie wymaga „not” (albo „n\'t”).');
@@ -7558,7 +7557,7 @@ function senAutoFix(text, kind) {
   t = t.replace(/\bi\b(?!')/g, 'I').replace(/\bi'(m|ll|ve|d)\b/gi, "I'$1");
   Object.keys(SEN_NO_APOS).forEach(function (k) { t = t.replace(new RegExp('\\b' + k + '\\b', 'gi'), function (m) { return m.charAt(0) === m.charAt(0).toUpperCase() && SEN_NO_APOS[k].charAt(0) !== 'I' ? SEN_NO_APOS[k].charAt(0).toUpperCase() + SEN_NO_APOS[k].slice(1) : SEN_NO_APOS[k]; }); });
   t = t.charAt(0).toUpperCase() + t.slice(1);
-  if (kind === 2) { if (!/[?]$/.test(t)) t = t.replace(/[.!]+$/, '') + '?'; } else if (!/[.!?]$/.test(t)) t += '.';
+  if (kind === 2) { if (!/[?]$/.test(t)) t = t.replace(/[.!]+$/, '') + '?'; } 
   return t;
 }
 
@@ -7658,6 +7657,7 @@ var EngSentences = function EngSentences(props) {
                   h('div', null, h('b', null, 'Schemat: '), hint.rule),
                   h('div', null, h('b', null, 'Przykład: '), hint.example),
                   h('div', { style: { color: 'var(--muted)', fontSize: 12, marginTop: 6 } }, 'Rzeczownik lub przymiotnik (np. cinema, worried) nie ma własnego czasu. Użyj go w zdaniu z czasownikiem, np. „I am visiting the museum.” albo „I was worried.”, a jeśli nie da się ułożyć sensownego zdania, ukryj to słowo.')),
+                h(PolFinder, { text: val, onChange: function (v) { setText(w, key, i, v); } }),
                 probs && h('div', { style: { fontSize: 12, marginTop: 4 } },
                   probs.length ? probs.map(function (m, k) { return h('div', { key: k, style: { color: '#fbbf24', marginBottom: 2 } }, '⚠ ' + m); }) : h('div', { style: { color: '#4ade80' } }, '✓ Zgadza się ze schematem (czas, szyk i formy czasownika).'),
                   senAutoFix(val, i) !== val.trim() && h('button', { type: 'button', onClick: function () { setText(w, key, i, senAutoFix(val, i)); }, style: { marginTop: 4, fontSize: 12, padding: '4px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface3)', color: 'var(--text)', cursor: 'pointer' } }, '✨ Popraw wielkość liter, apostrofy i znaki na końcu')));
@@ -8335,6 +8335,114 @@ var EngEmailOld = function EngEmailOld(_ref20) {
 // ─── SRS ENGINE (Spaced Repetition) ──────────────────────────────────────────
 // Klucz localStorage dla danych SRS
 // ─── ZADANIA ZE ZDJĘCIEM + TEKSTEM (Opis obrazka, Email) — edycja zawsze po ID zadania, nigdy po numerze ───
+// podświetlanie polskich słów w angielskim tekście i podpowiedź tłumaczenia (słownik z apki, potem internet)
+var PF_LET = 'A-Za-z\\u0104\\u0106\\u0118\\u0141\\u0143\\u00d3\\u015a\\u0179\\u017b\\u0105\\u0107\\u0119\\u0142\\u0144\\u00f3\\u015b\\u017a\\u017c';
+var PF_ENG_EXCL = 'to do on no a i so at as me my am is in if by he we be it us or an of up go are you the and for but not can she his her him they them our your was were has had have this that with from what when who how why will would could should just now then than more most some any all one two out new old big yes ok oh pan'.split(' ');
+var PF_PL_COMMON = 'nie jest sie ze jak ale czy bo juz tez tak tylko dla przez po od za co ten ta te ktory ktora ktore mam masz ma mamy moj moja moje twoj twoja nasz nasza bardzo duzo malo dobry dobra dobre zly zla byl byla bylo bedzie bede sa jestem jestes bylem bylam chce chcialbym lubie wiem kiedy gdzie dlaczego wszystko cos ktos nic nikt tutaj tam teraz dzisiaj jutro wczoraj potem wtedy zawsze czasem czesto jestesmy mozna moge musze powinienem lubimy robic robie zrobic miec byc isc idzie chodzic pojechac pojechalem pojechalam dom kot pies szkola praca rodzina przyjaciel kolega kolezanka pogoda lato zima wakacje miasto'.split(' ');
+function pfNorm(x) {
+  var m = { '\u0105': 'a', '\u0107': 'c', '\u0119': 'e', '\u0142': 'l', '\u0144': 'n', '\u00f3': 'o', '\u015b': 's', '\u017a': 'z', '\u017c': 'z' };
+  return (x || '').toLowerCase().replace(/[\u0105\u0107\u0119\u0142\u0144\u00f3\u015b\u017a\u017c]/g, function (c) { return m[c]; });
+}
+var pfIndexKey = null, pfIndex = null;
+function pfBuild() {
+  var src = window.ENG_DICT_SRC || [];
+  if (pfIndexKey === src) return pfIndex;
+  var idx = { entries: [], plTok: {}, enTok: {} };
+  src.forEach(function (sec) { (sec.words || []).forEach(function (w) {
+    if (!w.pl || !w.en) return;
+    var vars = w.pl.split(/\s*(?:,|\s\/\s|;)\s*/).map(function (v) { return v.replace(/\([^)]*\)/g, '').trim(); }).filter(Boolean);
+    idx.entries.push({ en: w.en, pl: w.pl, vars: vars.map(pfNorm) });
+    vars.forEach(function (v) { pfNorm(v).split(/\s+/).forEach(function (t) { if (t.length >= 4) idx.plTok[t] = 1; }); });
+    pfNorm(w.en).split(/[^a-z']+/).forEach(function (t) { if (t) idx.enTok[t] = 1; });
+  }); });
+  pfIndexKey = src; pfIndex = idx; return idx;
+}
+function pfIsPolish(tok) {
+  var raw = tok, n = pfNorm(tok), idx = pfBuild();
+  if (/[\u0105\u0107\u0119\u0142\u0144\u00f3\u015b\u017a\u017c]/i.test(raw)) return PF_ENG_EXCL.indexOf(n) === -1;
+  if (PF_ENG_EXCL.indexOf(n) !== -1 || idx.enTok[n]) return false;
+  if (PF_PL_COMMON.indexOf(n) !== -1 || (n.length >= 4 && !!idx.plTok[n])) return true;
+  if (n.length >= 6) { var pre = n.slice(0, 5); return Object.keys(idx.plTok).some(function (k) { return k.indexOf(pre) === 0 && Math.abs(k.length - n.length) <= 3; }); }
+  return false;
+}
+// zwraca listę fraz do przetłumaczenia: { text, start, end }
+function pfFind(text) {
+  var out = [], used = [];
+  var br = /\[([^\]]+)\]/g, m;
+  while ((m = br.exec(text))) { out.push({ text: m[1].trim(), start: m.index, end: m.index + m[0].length }); used.push([m.index, m.index + m[0].length]); }
+  var re = new RegExp('[' + PF_LET + "'-]+", 'g'), cur = null, last = -1;
+  while ((m = re.exec(text))) {
+    var s = m.index, e = s + m[0].length;
+    if (used.some(function (u) { return s >= u[0] && s < u[1]; })) { cur = null; continue; }
+    if (pfIsPolish(m[0])) {
+      if (cur && /^[ \t]+$/.test(text.slice(last, s))) { cur.text += text.slice(last, s) + m[0]; cur.end = e; }
+      else { cur = { text: m[0], start: s, end: e }; out.push(cur); }
+      last = e;
+    } else cur = null;
+  }
+  return out.sort(function (a, b) { return a.start - b.start; });
+}
+function pfDict(phrase) {
+  var idx = pfBuild(), n = pfNorm(phrase).replace(/\s+/g, ' ').trim(), res = [];
+  idx.entries.forEach(function (e) { if (e.vars.indexOf(n) !== -1 && res.indexOf(e.en) === -1) res.push(e.en); });
+  if (!res.length && n.indexOf(' ') === -1 && n.length >= 4) {
+    var pre = n.slice(0, Math.max(4, n.length - 2));
+    idx.entries.forEach(function (e) { if (e.vars.some(function (v) { return v.indexOf(' ') === -1 && v.indexOf(pre) === 0; }) && res.length < 3 && res.indexOf(e.en) === -1) res.push(e.en); });
+  }
+  return res;
+}
+function pfOnline(phrase) {
+  var key = 'pfCache:' + pfNorm(phrase), cached = null;
+  try { cached = localStorage.getItem(key); } catch (e) {}
+  if (cached) return Promise.resolve(cached);
+  return fetch('https://api.mymemory.translated.net/get?langpair=pl|en&q=' + encodeURIComponent(phrase)).then(function (r) { return r.json(); }).then(function (d) {
+    var t = d && d.responseData && d.responseData.translatedText;
+    if (!t || /MYMEMORY|QUERY LENGTH/i.test(t)) throw new Error('x');
+    try { localStorage.setItem(key, t); } catch (e) {}
+    return t;
+  });
+}
+
+var PolFinder = function PolFinder(props) {
+  var h = React.createElement, text = props.text || '';
+  var phrases = pfFind(text);
+  var st = React.useState({}), online = st[0], setOnline = st[1];
+  var sig = phrases.map(function (p) { return pfNorm(p.text); }).join('|');
+  React.useEffect(function () {
+    if (!phrases.length) return;
+    var t = setTimeout(function () {
+      phrases.slice(0, 5).forEach(function (p) {
+        var k = pfNorm(p.text);
+        if (pfDict(p.text).length || online[k]) return;
+        pfOnline(p.text).then(function (res) { setOnline(function (o) { var n = Object.assign({}, o); n[k] = res; return n; }); },
+          function () { setOnline(function (o) { var n = Object.assign({}, o); n[k] = null; return n; }); });
+      });
+    }, 700);
+    return function () { clearTimeout(t); };
+  }, [sig]);
+  if (!phrases.length) return null;
+  function insert(p, en) { props.onChange(text.slice(0, p.start) + en + text.slice(p.end)); }
+  var parts = [], pos = 0;
+  phrases.forEach(function (p, i) { parts.push(text.slice(pos, p.start)); parts.push(h('mark', { key: i, style: { background: 'rgba(250,204,21,.3)', color: 'inherit', borderRadius: 4, padding: '0 2px' } }, text.slice(p.start, p.end))); pos = p.end; });
+  parts.push(text.slice(pos));
+  var chip = { fontSize: 13, padding: '4px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface3)', color: 'var(--text)', cursor: 'pointer', marginRight: 6 };
+  return h('div', { style: { fontSize: 13, background: 'rgba(250,204,21,.08)', border: '1px solid rgba(250,204,21,.35)', borderRadius: 10, padding: '8px 12px', margin: '6px 0' } },
+    h('div', { style: { color: 'var(--muted)', fontSize: 11, marginBottom: 4 } }, '🔤 Polskie słowa w tekście (zaznaczone):'),
+    h('div', { style: { whiteSpace: 'pre-wrap', marginBottom: 6, lineHeight: 1.5 } }, parts),
+    phrases.map(function (p, i) {
+      var k = pfNorm(p.text), d = pfDict(p.text), o = online[k];
+      return h('div', { key: i, style: { marginBottom: 4, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4 } },
+        h('b', null, p.text + ' →'),
+        d.map(function (en, j) { return h('button', { key: j, type: 'button', style: chip, onClick: function () { insert(p, en); } }, en); }),
+        !d.length && o && h('button', { type: 'button', style: chip, onClick: function () { insert(p, o); } }, o),
+        !d.length && o && h('span', { style: { fontSize: 11, color: 'var(--muted)' } }, 'tłumaczenie online, sprawdź czy pasuje'),
+        !d.length && o === undefined && h('span', { style: { fontSize: 11, color: 'var(--muted)' } }, 'szukam tłumaczenia…'),
+        !d.length && o === null && h('span', { style: { fontSize: 11, color: '#fbbf24' } }, 'brak tłumaczenia (offline?)'),
+        d.length ? h('span', { style: { fontSize: 11, color: 'var(--muted)' } }, 'z Twojego słownika') : null);
+    }),
+    h('div', { style: { fontSize: 11, color: 'var(--muted)', marginTop: 4 } }, 'Wskazówka: słowo bez polskich liter apka rozpozna, jeśli weźmiesz je w [nawiasy kwadratowe].'));
+};
+
 var EngPicTasks = function EngPicTasks(props) {
   var h = React.createElement, tk = props.textKey;
   function norm(d) {
@@ -8451,7 +8559,8 @@ var EngPicTasks = function EngPicTasks(props) {
           value: cur[tk] || '',
           onChange: function (e) { patch(cur.id, (function (o) { o[tk] = e.target.value; return o; })({})); },
           placeholder: props.placeholder, rows: props.rows, style: { fontSize: 13 }
-        }))));
+        }),
+        h(PolFinder, { text: cur[tk] || '', onChange: function (v) { patch(cur.id, (function (o) { o[tk] = v; return o; })({})); } }))));
 };
 var EngImageDesc = function EngImageDesc(props) {
   return React.createElement(EngPicTasks, { data: props.data, onChange: props.onChange, textKey: 'desc', prefix: 'img_', title: '🖼 Opis obrazka', textLabel: 'Twój opis', placeholder: 'Opisz obrazek po angielsku...', rows: 8, imgMin: 180, imgMax: 320, emptyIcon: '🖼' });
@@ -10303,6 +10412,7 @@ var WordsExport = function WordsExport(p) {
 
 /* ---------- ENGLISH VIEW MAIN ---------- */
 var EnglishView = function EnglishView(_ref25) {
+  window.ENG_DICT_SRC = (_ref25.subject && _ref25.subject.engData && _ref25.subject.engData.words) || window.ENG_DICT_SRC;
   var subject = _ref25.subject,
     _onUpdate = _ref25.onUpdate;
   var _React$useState73 = React.useState('words'),
@@ -11115,7 +11225,7 @@ var PolChat = function PolChat(p) {
       else if (o.src !== m.src || o.text !== m.text) p.onSend(Object.assign({}, m, { __replace: true }));
     });
   }
-  return React.createElement(NotesPanel, { messages: p.messages || [], onChange: onChange, color: p.color || 'var(--pol)', height: '75vh', fill: p.fill, readerSize: p.readerSize });
+  return React.createElement(NotesPanel, { messages: p.messages || [], onChange: onChange, color: p.color || 'var(--pol)', height: '75vh', fill: p.fill, readerSize: p.readerSize, translate: p.translate });
 };
 
 var PolChatOld = function PolChatOld(_ref_pc) {
@@ -11203,6 +11313,7 @@ var PolChatOld = function PolChatOld(_ref_pc) {
       }),
       React.createElement('div',{ref:bottomRef})
     ),
+    props.translate && React.createElement(PolFinder,{text:txt,onChange:setTxt}),
     // Input
     React.createElement('div',{style:{borderTop:'1px solid var(--border)',paddingTop:10,marginTop:8}},
       React.createElement('div',{style:{display:'flex',gap:8,alignItems:'flex-end'}},
@@ -11350,7 +11461,7 @@ var OralEnglish = function OralEnglish(props) {
       open && h('div', { style: { marginTop: 10 } },
         h(OralTimer, { min: MIN[n - 1] }),
         h(PolChat, {
-          messages: (set.tasks || {})[n] || [], color: 'var(--eng)',
+          messages: (set.tasks || {})[n] || [], color: 'var(--eng)', translate: true,
           onSend: function (msg) {
             var clean = Object.assign({}, msg); delete clean.__replace;
             setMsgs(id, n, function (l) { return l.some(function (x) { return x.id === clean.id; }) ? l.map(function (x) { return x.id === clean.id ? clean : x; }) : l.concat([clean]); });
