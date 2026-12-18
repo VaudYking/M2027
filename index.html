@@ -7401,6 +7401,45 @@ var EngWords = (function () {
 })();
 
 
+// zakładka Zdania: podpowiedź (żarówka) i prosty automatyczny sprawdzacz zdań
+var SEN_IRREG = { go: 'went', get: 'got', have: 'had', make: 'made', take: 'took', come: 'came', see: 'saw', give: 'gave', buy: 'bought', bring: 'brought', meet: 'met', spend: 'spent', choose: 'chose', lend: 'lent', find: 'found', think: 'thought', keep: 'kept', leave: 'left', pay: 'paid', run: 'ran', say: 'said', tell: 'told', write: 'wrote', begin: 'began', break: 'broke', fall: 'fell', feel: 'felt', send: 'sent', understand: 'understood', win: 'won', lose: 'lost', wear: 'wore', eat: 'ate', drink: 'drank', speak: 'spoke', forget: 'forgot' };
+function senPast(v) { if (SEN_IRREG[v]) return SEN_IRREG[v]; if (/e$/.test(v)) return v + 'd'; if (/[^aeiou]y$/.test(v)) return v.slice(0, -1) + 'ied'; return v + 'ed'; }
+function senIng(v) { if (/ie$/.test(v)) return v.slice(0, -2) + 'ying'; if (/[^e]e$/.test(v)) return v.slice(0, -1) + 'ing'; return v + 'ing'; }
+// wzór dla czasownika i dla przymiotnika/rzeczownika
+function senHint(word, ti, kind) {
+  var w = (word || '').trim(), parts = w.split(' '), v = parts[0], rest = parts.slice(1).join(' ');
+  var tail = rest ? ' ' + rest : '';
+  var vf = [
+    [['I ' + w + ' ...', "I don't " + w + ' ...', 'Do you ' + w + ' ...?']],
+    [['I am ' + senIng(v) + tail + ' ...', 'I am not ' + senIng(v) + tail + ' ...', 'Are you ' + senIng(v) + tail + ' ...?']],
+    [['I ' + senPast(v) + tail + ' ...', "I didn't " + w + ' ...', 'Did you ' + w + ' ...?']],
+    [['I will ' + w + ' ...', "I won't " + w + ' ...', 'Will you ' + w + ' ...?']]
+  ][ti][0][kind];
+  var af = [['I am ' + w + '.', 'I am not ' + w + '.', 'Are you ' + w + '?'], ['I am being ' + w + '.', 'I am not being ' + w + '.', 'Are you being ' + w + '?'], ['I was ' + w + '.', 'I was not ' + w + '.', 'Were you ' + w + '?'], ['I will be ' + w + '.', "I won't be " + w + '.', 'Will you be ' + w + '?']][ti][kind];
+  return { verb: vf, adj: af };
+}
+// reguły sprawdzania; zwraca listę uwag (pusta = wygląda dobrze)
+function senCheck(text, ti, kind, word) {
+  var t = (text || '').trim(), low = t.toLowerCase(), out = [];
+  if (!t) return null;
+  var first = (word || '').trim().toLowerCase().split(' ')[0], stem = first.length > 4 ? first.slice(0, first.length - 2) : first;
+  if (first && low.indexOf(stem) === -1 && !SEN_IRREG[first] ) out.push('brak słowa „' + word + '” w zdaniu');
+  if (SEN_IRREG[first] && low.indexOf(first) === -1 && low.indexOf(SEN_IRREG[first]) === -1) out.push('brak słowa „' + word + '” w zdaniu');
+  if (!/^[A-Z]/.test(t)) out.push('zacznij wielką literą');
+  if (kind === 2 && !/\?$/.test(t)) out.push('pytanie kończy się znakiem ?');
+  if (kind !== 2 && /\?$/.test(t)) out.push('to wygląda na pytanie, a nie zdanie');
+  if (kind !== 2 && !/[.!]$/.test(t)) out.push('zakończ zdanie kropką');
+  var neg = /n't|\bnot\b|\bnever\b|\bno\b/.test(low);
+  if (kind === 1 && !neg) out.push('brak przeczenia (not / n\'t)');
+  if (kind === 0 && neg) out.push('zdanie twierdzące nie powinno mieć przeczenia');
+  var aux = [/\b(do|does|don't|doesn't|do not|does not)\b/, /\b(am|is|are|isn't|aren't|'m)\b/, /\b(did|didn't|did not|was|were|wasn't|weren't)\b/, /\b(will|won't|will not|'ll)\b/][ti];
+  if (kind !== 0 && !aux && !(ti === 0 && kind === 1 && /\b(am|is|are) not\b/.test(low))) out.push(ti === 0 ? 'Present Simple: do / does / don\'t / doesn\'t' : ti === 1 ? 'Present Continuous: am / is / are + -ing' : ti === 2 ? 'Past Simple: did / didn\'t albo was / were' : 'Future Simple: will / won\'t');
+  if (ti === 1 && !/ing\b/.test(low)) out.push('Present Continuous potrzebuje formy z -ing');
+  if (ti === 3 && kind === 0 && !aux) out.push('Future Simple: will + czasownik');
+  if (kind === 2 && /^(did|do|does|will|are|is|am|was|were|what|where|when|why|how|who|which|can)\b/i.test(t) === false) out.push('pytanie zacznij od did / do / does / will / are / is lub słowa pytającego');
+  return out;
+}
+
 var EngSentences = function EngSentences(props) {
   var h = React.createElement;
   var KEYS = ['PS', 'PC', 'PaSi', 'FS'];
@@ -7433,6 +7472,7 @@ var EngSentences = function EngSentences(props) {
   var sOpen = React.useState(null), openSec = sOpen[0], setOpenSec = sOpen[1];
   var wOpen = React.useState(null), openWord = wOpen[0], setOpenWord = wOpen[1];
   var fs = React.useState('todo'), filter = fs[0], setFilter = fs[1];
+  var hb = React.useState(null), hintKey = hb[0], setHintKey = hb[1];
   var qs = React.useState(''), query = qs[0], setQuery = qs[1];
   var save = function (next) { setData(next); props.onChange(next); };
   React.useEffect(function () {
@@ -7481,12 +7521,20 @@ var EngSentences = function EngSentences(props) {
           return h('div', { key: key, style: { marginBottom: 16 } },
             h('div', { style: { fontSize: 12, color: 'var(--eng)', fontWeight: 600, marginBottom: 6, fontFamily: 'Syne' } }, TENSES[ti]),
             KINDS.map(function (kind, i) {
-              return h('textarea', {
-                key: i, rows: 2, placeholder: kind, 'aria-label': kind,
-                value: (e && e.t && e.t[key] && e.t[key][i]) || '',
-                onChange: function (ev) { setText(w, key, i, ev.target.value); },
-                style: { width: '100%', boxSizing: 'border-box', fontSize: 14, padding: '8px 12px', marginBottom: 6, resize: 'vertical', fontFamily: 'Outfit,sans-serif' }
-              });
+              var val = (e && e.t && e.t[key] && e.t[key][i]) || '', hk = w.id + key + i, open = hintKey === hk;
+              var hint = senHint(w.en, ti, i), probs = senCheck(val, ti, i, w.en);
+              return h('div', { key: i, style: { marginBottom: 8 } },
+                h('div', { style: { position: 'relative' } },
+                  h('textarea', {
+                    rows: 2, placeholder: kind, 'aria-label': kind, value: val,
+                    onChange: function (ev) { setText(w, key, i, ev.target.value); },
+                    style: { width: '100%', boxSizing: 'border-box', fontSize: 14, padding: '8px 40px 8px 12px', resize: 'vertical', fontFamily: 'Outfit,sans-serif' }
+                  }),
+                  h('button', { type: 'button', 'aria-label': 'Podpowiedź', onClick: function () { setHintKey(open ? null : hk); }, style: { position: 'absolute', top: 6, right: 6, background: open ? 'rgba(250,204,21,.2)' : 'none', border: 'none', borderRadius: 8, fontSize: 18, cursor: 'pointer', padding: '2px 6px' } }, '💡')),
+                open && h('div', { style: { fontSize: 13, background: 'var(--surface3)', borderRadius: 8, padding: '8px 12px', marginTop: 4, lineHeight: 1.6 } },
+                  h('div', null, h('b', null, 'Czasownik: '), hint.verb), (w.en || '').trim().indexOf(' ') === -1 && h('div', null, h('b', null, 'Przymiotnik / rzeczownik: '), hint.adj),
+                  h('div', { style: { color: 'var(--muted)', fontSize: 11, marginTop: 4 } }, 'Formy nieregularne sprawdź w słowniku. Wzór jest orientacyjny.')),
+                probs && h('div', { style: { fontSize: 12, marginTop: 4, color: probs.length ? '#fbbf24' : '#4ade80' } }, probs.length ? '⚠ ' + probs.join(' · ') : '✓ wygląda dobrze'));
             }));
         })));
   };
