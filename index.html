@@ -7405,40 +7405,163 @@ var EngWords = (function () {
 var SEN_IRREG = { go: 'went', get: 'got', have: 'had', make: 'made', take: 'took', come: 'came', see: 'saw', give: 'gave', buy: 'bought', bring: 'brought', meet: 'met', spend: 'spent', choose: 'chose', lend: 'lent', find: 'found', think: 'thought', keep: 'kept', leave: 'left', pay: 'paid', run: 'ran', say: 'said', tell: 'told', write: 'wrote', begin: 'began', break: 'broke', fall: 'fell', feel: 'felt', send: 'sent', understand: 'understood', win: 'won', lose: 'lost', wear: 'wore', eat: 'ate', drink: 'drank', speak: 'spoke', forget: 'forgot' };
 function senPast(v) { if (SEN_IRREG[v]) return SEN_IRREG[v]; if (/e$/.test(v)) return v + 'd'; if (/[^aeiou]y$/.test(v)) return v.slice(0, -1) + 'ied'; return v + 'ed'; }
 function senIng(v) { if (/ie$/.test(v)) return v.slice(0, -2) + 'ying'; if (/[^e]e$/.test(v)) return v.slice(0, -1) + 'ing'; return v + 'ing'; }
-// wzór dla czasownika i dla przymiotnika/rzeczownika
-function senHint(word, ti, kind) {
-  var w = (word || '').trim(), parts = w.split(' '), v = parts[0], rest = parts.slice(1).join(' ');
-  var tail = rest ? ' ' + rest : '';
-  var vf = [
-    [['I ' + w + ' ...', "I don't " + w + ' ...', 'Do you ' + w + ' ...?']],
-    [['I am ' + senIng(v) + tail + ' ...', 'I am not ' + senIng(v) + tail + ' ...', 'Are you ' + senIng(v) + tail + ' ...?']],
-    [['I ' + senPast(v) + tail + ' ...', "I didn't " + w + ' ...', 'Did you ' + w + ' ...?']],
-    [['I will ' + w + ' ...', "I won't " + w + ' ...', 'Will you ' + w + ' ...?']]
-  ][ti][0][kind];
-  var af = [['I am ' + w + '.', 'I am not ' + w + '.', 'Are you ' + w + '?'], ['I am being ' + w + '.', 'I am not being ' + w + '.', 'Are you being ' + w + '?'], ['I was ' + w + '.', 'I was not ' + w + '.', 'Were you ' + w + '?'], ['I will be ' + w + '.', "I won't be " + w + '.', 'Will you be ' + w + '?']][ti][kind];
-  return { verb: vf, adj: af };
+// stały wzór dla czasu i rodzaju zdania (bez zgadywania formy słowa)
+function senHint(ti, kind) {
+  var T = [
+    ['I / you / we / they + czasownik, he / she / it + czasownik + s', 'I work. She works.', "do / does + not + czasownik (bez s)", "I don't work. She doesn't work.", 'Do / Does + osoba + czasownik?', 'Do you work? Does she work?'],
+    ['am / is / are + czasownik z -ing', 'I am working. She is working.', 'am / is / are + not + czasownik z -ing', 'I am not working. They are not working.', 'Am / Is / Are + osoba + czasownik z -ing?', 'Are you working?'],
+    ['czasownik + ed albo forma nieregularna (go → went)', 'I worked. I went home.', "did + not + czasownik w podstawowej formie (bez -ed)", "I didn't work. I didn't go.", 'Did + osoba + czasownik w podstawowej formie?', 'Did you work? Did you go?'],
+    ['will + czasownik', 'I will work. She will work.', "will + not (won't) + czasownik", "I won't work.", 'Will + osoba + czasownik?', 'Will you work?']
+  ][ti];
+  return { rule: T[kind * 2], example: T[kind * 2 + 1] };
 }
-// reguły sprawdzania; zwraca listę uwag (pusta = wygląda dobrze)
-function senCheck(text, ti, kind, word) {
-  var t = (text || '').trim(), low = t.toLowerCase(), out = [];
+// sprawdzacz zdań oparty na regułach: czasy, szyk, formy czasownika, typowe błędy
+var SEN_PAST_SET = (function () {
+  var set = {}; Object.keys(SEN_IRREG).forEach(function (k) { set[SEN_IRREG[k]] = k; });
+  ['did', 'sat', 'stood', 'slept', 'read', 'cut', 'put', 'let', 'set', 'hit', 'hurt', 'cost', 'shut', 'was', 'were', 'knew', 'grew', 'threw', 'drew', 'flew', 'drove', 'rode', 'wrote', 'sang', 'swam', 'taught', 'caught', 'built', 'sold', 'heard', 'held', 'paid', 'met', 'made', 'sent', 'spent', 'left', 'felt', 'kept', 'lost', 'won', 'thought', 'brought', 'bought', 'found', 'told', 'said', 'saw', 'came', 'gave', 'took', 'got', 'went', 'ran', 'began', 'broke', 'fell', 'woke', 'chose', 'forgot', 'ate', 'drank', 'spoke', 'wore', 'understood'].forEach(function (x) { set[x] = x; });
+  return set;
+})();
+var SEN_ADV = ['always', 'usually', 'often', 'sometimes', 'never', 'rarely', 'really', 'also', 'just', 'still', 'already', 'even', 'only', 'not', 'probably', 'definitely', 'actually', 'finally', 'suddenly'];
+var SEN_MODAL = ['can', 'could', 'should', 'must', 'would', 'may', 'might', 'will', 'shall'];
+var SEN_BE = ['am', 'is', 'are', 'was', 'were'];
+var SEN_ADJ_ING = ['interesting', 'boring', 'exciting', 'amazing', 'surprising', 'tiring', 'annoying', 'shocking', 'confusing', 'disappointing', 'relaxing', 'embarrassing', 'frightening', 'worrying', 'ceiling', 'something', 'anything', 'nothing', 'everything', 'morning', 'evening', 'during'];
+var SEN_STATIVE_ING = ['knowing', 'liking', 'loving', 'hating', 'wanting', 'needing', 'believing', 'understanding', 'preferring', 'belonging', 'owning', 'seeming', 'meaning'];
+var SEN_SUBJ_BE = { i: 'am', he: 'is', she: 'is', it: 'is', you: 'are', we: 'are', they: 'are' };
+var SEN_NO_APOS = { dont: "don't", doesnt: "doesn't", didnt: "didn't", cant: "can't", wont: "won't", isnt: "isn't", arent: "aren't", wasnt: "wasn't", werent: "weren't", im: "I'm", ive: "I've" };
+
+function senTokens(text) {
+  var low = (text || '').toLowerCase().replace(/[\u2019\u2018]/g, "'")
+    .replace(/won't/g, 'will not').replace(/can't/g, 'can not').replace(/n't/g, ' not')
+    .replace(/'m\b/g, ' am').replace(/'re\b/g, ' are').replace(/'ll\b/g, ' will')
+    .replace(/\b(he|she|it|that|there|what|who)'s\b/g, '$1 is');
+  return low.match(/[a-z']+/g) || [];
+}
+function senIsIng(t) { return /ing$/.test(t) && t.length > 4 && SEN_ADJ_ING.indexOf(t) === -1; }
+function senIsPast(t) { return (/ed$/.test(t) && t.length > 3) || !!SEN_PAST_SET[t]; }
+function senNextVerb(tk, from) { var i = from; while (i < tk.length && SEN_ADV.indexOf(tk[i]) !== -1) i++; return i; }
+function senBaseOk(t, name) {
+  // po did / does / will czasownik ma być w formie podstawowej
   if (!t) return null;
-  var first = (word || '').trim().toLowerCase().split(' ')[0], stem = first.length > 4 ? first.slice(0, first.length - 2) : first;
-  if (first && low.indexOf(stem) === -1 && !SEN_IRREG[first] ) out.push('brak słowa „' + word + '” w zdaniu');
-  if (SEN_IRREG[first] && low.indexOf(first) === -1 && low.indexOf(SEN_IRREG[first]) === -1) out.push('brak słowa „' + word + '” w zdaniu');
-  if (!/^[A-Z]/.test(t)) out.push('zacznij wielką literą');
-  if (kind === 2 && !/\?$/.test(t)) out.push('pytanie kończy się znakiem ?');
-  if (kind !== 2 && /\?$/.test(t)) out.push('to wygląda na pytanie, a nie zdanie');
-  if (kind !== 2 && !/[.!]$/.test(t)) out.push('zakończ zdanie kropką');
-  var neg = /n't|\bnot\b|\bnever\b|\bno\b/.test(low);
-  if (kind === 1 && !neg) out.push('brak przeczenia (not / n\'t)');
-  if (kind === 0 && neg) out.push('zdanie twierdzące nie powinno mieć przeczenia');
-  var aux = [/\b(do|does|don't|doesn't|do not|does not)\b/, /\b(am|is|are|isn't|aren't|'m)\b/, /\b(did|didn't|did not|was|were|wasn't|weren't)\b/, /\b(will|won't|will not|'ll)\b/][ti];
-  if (kind !== 0 && !aux && !(ti === 0 && kind === 1 && /\b(am|is|are) not\b/.test(low))) out.push(ti === 0 ? 'Present Simple: do / does / don\'t / doesn\'t' : ti === 1 ? 'Present Continuous: am / is / are + -ing' : ti === 2 ? 'Past Simple: did / didn\'t albo was / were' : 'Future Simple: will / won\'t');
-  if (ti === 1 && !/ing\b/.test(low)) out.push('Present Continuous potrzebuje formy z -ing');
-  if (ti === 3 && kind === 0 && !aux) out.push('Future Simple: will + czasownik');
-  if (kind === 2 && /^(did|do|does|will|are|is|am|was|were|what|where|when|why|how|who|which|can)\b/i.test(t) === false) out.push('pytanie zacznij od did / do / does / will / are / is lub słowa pytającego');
-  return out;
+  if (senIsPast(t) && t !== 'be') return 'po „' + name + '” czasownik w podstawowej formie, bez -ed i bez formy przeszłej (nie „' + t + '”)';
+  if (/ing$/.test(t) && t.length > 4 && !SEN_ADJ_ING.length) return null;
+  if (senIsIng(t)) return 'po „' + name + '” czasownik w podstawowej formie, bez -ing (nie „' + t + '”)';
+  if (/[^s]s$/.test(t) && !/(us|is|ss)$/.test(t) && SEN_MODAL.indexOf(t) === -1 && t !== 'has') return 'po „' + name + '” czasownik bez końcówki -s (nie „' + t + '”)';
+  return null;
 }
+
+function senCheck(text, ti, kind, word) {
+  var raw = (text || '').trim();
+  if (!raw) return null;
+  var issues = [], tk = senTokens(raw), first = tk[0] || '';
+  var P = function (m) { if (issues.indexOf(m) === -1) issues.push(m); };
+  var has = function (w) { return tk.indexOf(w) !== -1; };
+  var firstW = (word || '').trim().toLowerCase().split(' ')[0], stem = firstW.length > 4 ? firstW.slice(0, firstW.length - 2) : firstW;
+  var low = raw.toLowerCase();
+  // --- sprawy ogólne ---
+  if (firstW && low.indexOf(stem) === -1 && !(SEN_IRREG[firstW] && low.indexOf(SEN_IRREG[firstW]) !== -1)) P('Nie widzę słowa „' + word + '” w zdaniu.');
+  if (!/^[A-Z]/.test(raw)) P('Zdanie zaczynamy wielką literą.');
+  if (/(^|\s)i(\s|'|$)/.test(raw)) P('Zaimek „I” (ja) zawsze piszemy wielką literą.');
+  raw.toLowerCase().split(/[^a-z']+/).forEach(function (w) { if (SEN_NO_APOS[w]) P('Brakuje apostrofu: „' + SEN_NO_APOS[w] + '”.'); });
+  if (/\ba\s+[aeiou]/i.test(raw) && !/\ba\s+(uni|use|one|euro)/i.test(raw)) P('Przed samogłoską używamy „an”, np. „an apple”.');
+  if (kind === 2 && !/\?$/.test(raw)) P('Pytanie kończymy znakiem zapytania.');
+  if (kind !== 2 && /\?$/.test(raw)) P('To jest pytanie, a ćwiczysz ' + (kind === 0 ? 'zdanie twierdzące' : 'przeczenie') + '.');
+  if (kind !== 2 && !/[.!]$/.test(raw)) P('Zdanie kończymy kropką.');
+  var neg = has('not') || has('never');
+  if (kind === 0 && neg) P('To jest zdanie twierdzące, więc bez „not” i „n\'t”.');
+  if (kind === 1 && !neg) P('Przeczenie wymaga „not” (albo „n\'t”).');
+  var subj = kind === 2 ? tk[1] : first;
+  var wh = ['what', 'where', 'when', 'why', 'how', 'who', 'which', 'whose'];
+  if (kind === 2 && wh.indexOf(first) !== -1) subj = tk[2];
+  var hasBe = tk.some(function (t) { return SEN_BE.indexOf(t) !== -1; });
+  var ingAfterBe = false;
+  tk.forEach(function (t, i) { if (SEN_BE.indexOf(t) !== -1) { for (var j = i + 1; j <= i + 3 && j < tk.length; j++) { if (senIsIng(tk[j])) { ingAfterBe = true; break; } if (SEN_BE.indexOf(tk[j]) !== -1) break; } } });
+  var presBe = has('am') || has('is') || has('are'), pastBe = has('was') || has('were');
+
+  if (ti === 0) {
+    if (has('will')) P('„will” to Future Simple. W Present Simple go nie używamy.');
+    if (has('did') || pastBe) P('„did / was / were” to czas przeszły, a tu ćwiczysz Present Simple.');
+    if (ingAfterBe) P('„am / is / are + -ing” to Present Continuous, a tu ćwiczysz Present Simple (np. „I work”).');
+    var i0 = kind === 2 ? 2 : 1, vi = senNextVerb(tk, i0), v = tk[vi] || '';
+    if (kind === 0 && SEN_SUBJ_BE[first] && !ingAfterBe && presBe === false) {
+      if (['i', 'you', 'we', 'they'].indexOf(first) !== -1 && /[^s]s$/.test(v) && !/(us|is|ss)$/.test(v) && v !== 'has' && v !== 'was') P('Po „' + first + '” czasownik bez -s (nie „' + v + '”). Końcówkę -s dajemy tylko przy he / she / it.');
+      if (['he', 'she', 'it'].indexOf(first) !== -1 && v && !/s$/.test(v) && SEN_MODAL.indexOf(v) === -1 && SEN_BE.indexOf(v) === -1 && !/^(do|does|did|has|have|had)$/.test(v) && SEN_ADV.indexOf(v) === -1) P('Po „' + first + '” czasownik dostaje -s: np. „' + v + 's” (he works, she plays).');
+    }
+    if (kind === 1 && neg) {
+      if (['he', 'she', 'it'].indexOf(first) !== -1 && has('do')) P('Przy he / she / it przeczenie to „does not (doesn\'t)”, nie „do not”.');
+      if (['i', 'you', 'we', 'they'].indexOf(first) !== -1 && has('does')) P('Przy I / you / we / they przeczenie to „do not (don\'t)”.');
+      var ni = tk.indexOf('not'); if (!presBe && (has('do') || has('does'))) { var b0 = senBaseOk(tk[senNextVerb(tk, ni + 1)], has('does') ? 'does not' : 'do not'); if (b0) P('Po „do / does not” ' + b0.replace(/^po „[^”]+” /, '') + '.'); }
+      if (!presBe && !has('do') && !has('does')) P('Przeczenie w Present Simple: „do / does + not + czasownik”, np. „I don\'t work”.');
+    }
+    if (kind === 2) {
+      if (!/^(do|does|am|is|are)$/.test(wh.indexOf(first) !== -1 ? tk[1] : first)) P('Pytanie w Present Simple zaczynamy od „Do” lub „Does” (albo od słowa pytającego + do / does).');
+      if (first === 'do' && ['he', 'she', 'it'].indexOf(tk[1]) !== -1) P('Przy he / she / it pytanie zaczynamy od „Does”.');
+      if (first === 'does' && ['i', 'you', 'we', 'they'].indexOf(tk[1]) !== -1) P('Przy I / you / we / they pytanie zaczynamy od „Do”.');
+      if ((first === 'do' || first === 'does') && tk[2]) { var b1 = senBaseOk(tk[senNextVerb(tk, 2)], first); if (b1) P(b1.charAt(0).toUpperCase() + b1.slice(1) + '.'); }
+    }
+  }
+  if (ti === 1) {
+    if (has('will')) P('„will” to Future Simple, a tu ćwiczysz Present Continuous.');
+    if (has('did') || pastBe) P('To wygląda na czas przeszły. W Present Continuous: am / is / are + -ing.');
+    var stIng = tk.filter(function (t) { return SEN_STATIVE_ING.indexOf(t) !== -1; });
+    if (stIng.length) P('„' + stIng[0] + '” — czasowniki stanu (know, like, love, want, need…) zwykle nie występują w Present Continuous.');
+    if (!presBe) P('Present Continuous wymaga „am / is / are” przed czasownikiem z -ing.');
+    else if (!ingAfterBe) P('Po „am / is / are” czasownik musi mieć końcówkę -ing (np. „working”).');
+    if (ingAfterBe || presBe) {
+      var beUsed = tk.filter(function (t) { return t === 'am' || t === 'is' || t === 'are'; })[0];
+      if (SEN_SUBJ_BE[subj] && beUsed && SEN_SUBJ_BE[subj] !== beUsed) P('Po „' + subj + '” używamy „' + SEN_SUBJ_BE[subj] + '”, nie „' + beUsed + '”.');
+    }
+    if (kind === 2 && !/^(am|is|are)$/.test(wh.indexOf(first) !== -1 ? tk[1] : first)) P('Pytanie zaczynamy od „Am / Is / Are” (albo słowo pytające + am / is / are).');
+    if (has('do') || has('does')) P('W Present Continuous nie używamy „do / does”, tylko „am / is / are”.');
+  }
+  if (ti === 2) {
+    if (has('will')) P('„will” to Future Simple, a tu ćwiczysz Past Simple.');
+    if (presBe && !pastBe && !has('did')) P('„am / is / are” to czas teraźniejszy. W Past Simple: „was / were” albo czasownik w przeszłości.');
+    if (ingAfterBe && pastBe) P('„was / were + -ing” to Past Continuous. W Past Simple użyj samej formy przeszłej (np. „worked”).');
+    tk.forEach(function (t) {
+      var b = t.replace(/ed$/, ''), b2 = t.replace(/d$/, '');
+      if (/ed$|d$/.test(t) && (SEN_IRREG[b] || SEN_IRREG[b2]) && t !== SEN_IRREG[b] && t !== SEN_IRREG[b2]) P('„' + t + '” nie istnieje: to czasownik nieregularny (' + (SEN_IRREG[b] ? b + ' → ' + SEN_IRREG[b] : b2 + ' → ' + SEN_IRREG[b2]) + ').');
+    });
+    if (kind === 0) {
+      if (has('did')) P('W twierdzeniu nie używamy „did”. Wystarczy forma przeszła: „I worked”, „I went”.');
+      var pastFound = tk.some(function (t) { return senIsPast(t); });
+      var irr = tk.filter(function (t) { return SEN_IRREG[t]; })[0];
+      if (!pastFound && !pastBe) P(irr ? '„' + irr + '” to forma teraźniejsza. W Past Simple: ' + irr + ' → ' + SEN_IRREG[irr] + '.' : 'Nie widzę czasownika w przeszłości: dodaj -ed (worked) albo formę nieregularną (went), albo użyj was / were.');
+    }
+    if (kind === 1 && neg) {
+      if (!has('did') && !pastBe) P('Przeczenie w Past Simple: „did not (didn\'t) + czasownik w podstawowej formie”, np. „I didn\'t work”.');
+      if (has('did')) { var b2n = senBaseOk(tk[senNextVerb(tk, tk.indexOf('not') + 1)], 'did not'); if (b2n) P(b2n.charAt(0).toUpperCase() + b2n.slice(1) + '.'); }
+    }
+    if (kind === 2) {
+      if (!/^(did|was|were)$/.test(wh.indexOf(first) !== -1 ? tk[1] : first)) P('Pytanie w Past Simple zaczynamy od „Did” (albo słowo pytające + did), z to be: „Was / Were”.');
+      if (first === 'did' && tk[2]) { var b3 = senBaseOk(tk[senNextVerb(tk, 2)], 'did'); if (b3) P(b3.charAt(0).toUpperCase() + b3.slice(1) + '.'); }
+    }
+  }
+  if (ti === 3) {
+    if (has('going') && has('to')) P('„be going to” to inna konstrukcja. W Future Simple użyj „will”.');
+    if (!has('will') && !(has('going') && has('to'))) P('Future Simple wymaga „will” (albo „won\'t”) przed czasownikiem.');
+    if (has('will')) {
+      var wi = tk.indexOf('will'), nv = senNextVerb(tk, wi + 1); if (tk[nv] === 'not') nv = senNextVerb(tk, nv + 1);
+      var nxt = tk[nv] || '';
+      if (nxt === 'to') P('Po „will” nie dajemy „to”: „I will work”, nie „I will to work”.');
+      var b4 = kind === 2 && wi > 0 ? null : senBaseOk(nxt === 'be' ? '' : nxt, 'will'); if (b4 && nxt !== 'to') P(b4.charAt(0).toUpperCase() + b4.slice(1) + '.');
+      if (kind === 2 && first !== 'will' && wh.indexOf(first) === -1) P('Pytanie w Future Simple zaczynamy od „Will”.');
+    }
+    if (has('do') || has('does') || has('did')) P('W Future Simple nie używamy „do / does / did”, wystarczy „will”.');
+  }
+  return issues;
+}
+
+// automatyczne poprawki drobiazgów (wielka litera, apostrofy, kropka, zaimek I)
+function senAutoFix(text, kind) {
+  var t = (text || '').trim().replace(/\s{2,}/g, ' ');
+  if (!t) return t;
+  t = t.replace(/\bi\b(?!')/g, 'I').replace(/\bi'(m|ll|ve|d)\b/gi, "I'$1");
+  Object.keys(SEN_NO_APOS).forEach(function (k) { t = t.replace(new RegExp('\\b' + k + '\\b', 'gi'), function (m) { return m.charAt(0) === m.charAt(0).toUpperCase() && SEN_NO_APOS[k].charAt(0) !== 'I' ? SEN_NO_APOS[k].charAt(0).toUpperCase() + SEN_NO_APOS[k].slice(1) : SEN_NO_APOS[k]; }); });
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  if (kind === 2) { if (!/[?]$/.test(t)) t = t.replace(/[.!]+$/, '') + '?'; } else if (!/[.!?]$/.test(t)) t += '.';
+  return t;
+}
+
 
 var EngSentences = function EngSentences(props) {
   var h = React.createElement;
@@ -7522,7 +7645,7 @@ var EngSentences = function EngSentences(props) {
             h('div', { style: { fontSize: 12, color: 'var(--eng)', fontWeight: 600, marginBottom: 6, fontFamily: 'Syne' } }, TENSES[ti]),
             KINDS.map(function (kind, i) {
               var val = (e && e.t && e.t[key] && e.t[key][i]) || '', hk = w.id + key + i, open = hintKey === hk;
-              var hint = senHint(w.en, ti, i), probs = senCheck(val, ti, i, w.en);
+              var hint = senHint(ti, i), probs = senCheck(val, ti, i, w.en);
               return h('div', { key: i, style: { marginBottom: 8 } },
                 h('div', { style: { position: 'relative' } },
                   h('textarea', {
@@ -7532,9 +7655,12 @@ var EngSentences = function EngSentences(props) {
                   }),
                   h('button', { type: 'button', 'aria-label': 'Podpowiedź', onClick: function () { setHintKey(open ? null : hk); }, style: { position: 'absolute', top: 6, right: 6, background: open ? 'rgba(250,204,21,.2)' : 'none', border: 'none', borderRadius: 8, fontSize: 18, cursor: 'pointer', padding: '2px 6px' } }, '💡')),
                 open && h('div', { style: { fontSize: 13, background: 'var(--surface3)', borderRadius: 8, padding: '8px 12px', marginTop: 4, lineHeight: 1.6 } },
-                  h('div', null, h('b', null, 'Czasownik: '), hint.verb), (w.en || '').trim().indexOf(' ') === -1 && h('div', null, h('b', null, 'Przymiotnik / rzeczownik: '), hint.adj),
-                  h('div', { style: { color: 'var(--muted)', fontSize: 11, marginTop: 4 } }, 'Formy nieregularne sprawdź w słowniku. Wzór jest orientacyjny.')),
-                probs && h('div', { style: { fontSize: 12, marginTop: 4, color: probs.length ? '#fbbf24' : '#4ade80' } }, probs.length ? '⚠ ' + probs.join(' · ') : '✓ wygląda dobrze'));
+                  h('div', null, h('b', null, 'Schemat: '), hint.rule),
+                  h('div', null, h('b', null, 'Przykład: '), hint.example),
+                  h('div', { style: { color: 'var(--muted)', fontSize: 12, marginTop: 6 } }, 'Rzeczownik lub przymiotnik (np. cinema, worried) nie ma własnego czasu. Użyj go w zdaniu z czasownikiem, np. „I am visiting the museum.” albo „I was worried.”, a jeśli nie da się ułożyć sensownego zdania, ukryj to słowo.')),
+                probs && h('div', { style: { fontSize: 12, marginTop: 4 } },
+                  probs.length ? probs.map(function (m, k) { return h('div', { key: k, style: { color: '#fbbf24', marginBottom: 2 } }, '⚠ ' + m); }) : h('div', { style: { color: '#4ade80' } }, '✓ Zgadza się ze schematem (czas, szyk i formy czasownika).'),
+                  senAutoFix(val, i) !== val.trim() && h('button', { type: 'button', onClick: function () { setText(w, key, i, senAutoFix(val, i)); }, style: { marginTop: 4, fontSize: 12, padding: '4px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface3)', color: 'var(--text)', cursor: 'pointer' } }, '✨ Popraw wielkość liter, apostrofy i znaki na końcu')));
             }));
         })));
   };
