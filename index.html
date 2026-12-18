@@ -8333,6 +8333,8 @@ function srsGetStatus(card) {
   if (pct >= 0.5 || card.reps >= 1) return 'orange';
   return 'red';
 }
+// status słowa: ręczny kolor ze zakładki Słowa ma pierwszeństwo przed statusem liczonym z odpowiedzi
+function wordStat(w, card) { return (w && w.status) || srsGetStatus(card); }
 function srsDue(card) {
   if (!card) return true;
   return Date.now() >= (card.due || 0);
@@ -8460,7 +8462,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
     var out = [];
     (wordsData||[]).forEach(function(sec) {
       (sec.words||[]).forEach(function(w) {
-        if (w.pl && w.en) out.push({ pl:w.pl, en:w.en, secName:sec.name, secId:sec.id, id:w.id||('w_'+w.pl) });
+        if (w.pl && w.en) out.push({ pl:w.pl, en:w.en, status:w.status||null, secName:sec.name, secId:sec.id, id:w.id||('w_'+w.pl) });
       });
     });
     return out;
@@ -8529,7 +8531,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
     var total = allWords.length, newC=0, learning=0, known=0, due=0, red=0;
     allWords.forEach(function(w) {
       var c = srsRef.current[w.id];
-      var st = srsGetStatus(c);
+      var st = wordStat(w, c);
       if (st==='new') newC++;
       else if (st==='orange') learning++;
       else if (st==='green') known++;
@@ -8545,7 +8547,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
     return allWords.filter(function(w) {
       if (filterSecs.length > 0 && !filterSecs.includes(w.secId)) return false;
       var c = srsRef.current[w.id];
-      var st = srsGetStatus(c);
+      var st = wordStat(w, c);
       if (filterStatus === 'red' && st !== 'red') return false;
       if (filterStatus === 'orange' && st !== 'orange') return false;
       if (filterStatus === 'green' && st !== 'green') return false;
@@ -8690,7 +8692,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
             var secWords = allWords.filter(function(w){return w.secId===sec.id;});
             var statsSec = {red:[], orange:[], green:[], new:[]};
             secWords.forEach(function(w){
-              var st = srsGetStatus(srsRef.current[w.id]);
+              var st = wordStat(w, srsRef.current[w.id]);
               if (st==='green') statsSec.green.push(w);
               else if (st==='orange') statsSec.orange.push(w);
               else if (st==='red') statsSec.red.push(w);
@@ -8752,7 +8754,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
                   expandedSecFilter==='orange' ? statsSec.orange :
                   statsSec.green
                 ).map(function(w){
-                  var st = srsGetStatus(srsRef.current[w.id]);
+                  var st = wordStat(w, srsRef.current[w.id]);
                   var dot = st==='green'?'#22c55e':st==='orange'?'#f97316':st==='red'?'#ef4444':'#4b5563';
                   return React.createElement('div',{key:w.id,style:{
                     display:'flex',alignItems:'center',gap:8,padding:'5px 14px',
@@ -8902,7 +8904,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
     var front = dir==='pl2en' ? w.pl : w.en;
     var back = dir==='pl2en' ? w.en : w.pl;
     var c = srsRef.current[w.id];
-    var st = srsGetStatus(c);
+    var st = wordStat(w, c);
     var stColor = st==='green'?'#22c55e':st==='orange'?'#f97316':st==='red'?'#ef4444':'#6b7280';
     var stLabel = st==='new'?'Nowe':st==='green'?'✓ Umiem':st==='orange'?'Uczę się':'✗ Nie umiem';
     return React.createElement('div',null,
@@ -9036,7 +9038,7 @@ var EngFlashcards = function EngFlashcards(_ref21) {
     // Statystyki po sesji (przeliczone z aktualnego srsRef)
     var postStats = {total:allWords.length, 'new':0, learning:0, known:0};
     allWords.forEach(function(w){
-      var st = srsGetStatus(srsRef.current[w.id]);
+      var st = wordStat(w, srsRef.current[w.id]);
       if (st==='new') postStats['new']++;
       else if (st==='orange') postStats.learning++;
       else postStats.known++;
@@ -9309,7 +9311,7 @@ var EngQuiz = function EngQuiz(_ref23) {
     var out = [];
     (wordsData||[]).forEach(function(sec) {
       (sec.words||[]).forEach(function(w) {
-        if (w.pl&&w.en) out.push({pl:w.pl,en:w.en,secName:sec.name,secId:sec.id,id:w.id||w.pl});
+        if (w.pl&&w.en) out.push({pl:w.pl,en:w.en,status:w.status||null,secName:sec.name,secId:sec.id,id:w.id||w.pl});
       });
     });
     return out;
@@ -9354,7 +9356,7 @@ var EngQuiz = function EngQuiz(_ref23) {
       if (qDeckType.length) {
         pool = pool.filter(function(w) {
           var c = srsData[w.id];
-          var st = srsGetStatus(c);
+          var st = wordStat(w, c);
           return qDeckType.indexOf(st) !== -1;
         });
       }
@@ -9433,7 +9435,7 @@ var EngQuiz = function EngQuiz(_ref23) {
     if (qDeckType.indexOf('iq') !== -1) { pool2 = iqBuild(pool2, srsData2, 9999).items; } else if (qDeckType.length) {
       pool2 = pool2.filter(function(w) {
         var c = srsData2[w.id];
-        var st = srsGetStatus(c);
+        var st = wordStat(w, c);
         return qDeckType.indexOf(st) !== -1;
       });
     }
