@@ -14291,101 +14291,171 @@ function autoGrowDiaryTextarea(el) {
   el.style.height = 'auto';
   el.style.height = Math.max(el.scrollHeight, 70) + 'px';
 }
-// Dziennik dnia: odhaczasz kategorie (10 pkt), tydzień uzupełnia się sam
-var DiaryToday = function DiaryToday() {
-  var h = React.createElement;
-  var now = new Date(), todayIdx = (now.getDay() + 6) % 7, dayFull = DIARY_DAYS_FULL[todayIdx];
-  var weekStart = getWeekStart(0), weekKey = getDiaryKey(weekStart);
-  var c0 = React.useState(function () { return loadDiary1Cats(); }), cats = c0[0], setCats = c0[1];
-  var w0 = React.useState(function () { try { var s = localStorage.getItem(weekKey); if (s) return JSON.parse(s); } catch (e) {} return emptyWeek(); }), week = w0[0], setWeek = w0[1];
+// ===== Dziennik (dzień) i Tygodnik: jedna wspólna lista kategorii =====
+var TYG_KEY = 'tygodnik_cats', TYG_SET_KEY = 'tygodnik_settings';
+var TYG_GROUPS = { ogol: { label: 'Ogólne', color: '#f59e0b' }, ang: { label: 'Angielski', color: '#3b82f6' }, mat: { label: 'Matematyka', color: '#ef4444' }, pol: { label: 'Polski', color: '#a855f7' } };
+var TYG_DEFAULT = [['t_5min', '5MIN', 'ogol'], ['t_progress', 'PROGRESS', 'ogol'], ['t_trening', 'TRENING', 'ogol'], ['t_lopatki', 'ŁOPATKI', 'ogol'], ['t_rozciaganie', 'ROZCIĄGANIE', 'ogol'], ['t_infteo', 'InfTeo', 'ogol'], ['t_infpra', 'InfPra', 'ogol'],
+  ['t_quiz', 'QUIZ', 'ang'], ['t_zdania', 'ZDANIA', 'ang'], ['t_email', 'EMAIL', 'ang'], ['t_ustna', 'USTNA', 'ang'],
+  ['t_rozgrzewka', 'Rozgrzewka', 'mat'], ['t_mat_powt', 'Powtórzenie', 'mat'], ['t_dzialania', 'Działania', 'mat'], ['t_nowytemat', 'Nowy Temat', 'mat'], ['t_yt', 'YT matura', 'mat'],
+  ['t_pol_powt', 'Powtórzenie', 'pol'], ['t_lektura', 'Lektura', 'pol'], ['t_tematyjawne', 'Tematy jawne', 'pol'], ['t_arkusz', 'Arkusz', 'pol']].map(function (a) { return { id: a[0], label: a[1], group: a[2] }; });
+function tygCats() {
+  try { var s = localStorage.getItem(TYG_KEY); if (s) { var a = JSON.parse(s); if (Array.isArray(a) && a.length) return a; } } catch (e) {}
+  return TYG_DEFAULT;
+}
+function tygPass() { try { var o = JSON.parse(localStorage.getItem(TYG_SET_KEY) || 'null'); if (o && o.passPts) return o.passPts; } catch (e) {} return 120; }
+function tygEmit() { try { window.dispatchEvent(new Event('tyg-changed')); } catch (e) {} }
+function tygSaveCats(next) {
+  try { localStorage.setItem(TYG_KEY, JSON.stringify(next)); } catch (e) {}
+  supabase.from('diary2_cats').upsert({ id: 'tygodnik_cats', data: next }).then(function () {}, function () {});
+  tygEmit();
+}
+function tygWeek(key) { try { var s = localStorage.getItem(key); if (s) return JSON.parse(s) || {}; } catch (e) {} return {}; }
+function tygSaveWeek(key, data) {
+  try { localStorage.setItem(key, JSON.stringify(data)); } catch (e) {}
+  supabase.from('diary_entries').upsert({ id: key, data: data }).then(function () { notifyDiaryChanged(); }, function () {});
+  tygEmit();
+}
+function tygDay(week, name) { var d = (week && week[name]) || {}; return { scores: d.scores || {}, tasks: d.tasks || ['', '', '', ''] }; }
+function tygToggle(week, name, catId) {
+  var cur = tygDay(week, name), sc = Object.assign({}, cur.scores); sc[catId] = sc[catId] === 10 ? 0 : 10;
+  var next = Object.assign({}, week); next[name] = Object.assign({}, week[name] || {}, { scores: sc, tasks: cur.tasks }); return next;
+}
+function tygPts(week, name, cats) { var sc = tygDay(week, name).scores; return cats.reduce(function (s, c) { return s + (sc[c.id] === 10 ? 10 : 0); }, 0); }
+// jeden hook: kategorie i dane tygodnia, zawsze zsynchronizowane między Dziennikiem i Tygodnikiem
+function useTyg(weekKey) {
+  var c = React.useState(tygCats), cats = c[0], setCats = c[1];
+  var w = React.useState(function () { return tygWeek(weekKey); }), week = w[0], setWeek = w[1];
+  React.useEffect(function () { setWeek(tygWeek(weekKey)); }, [weekKey]);
+  React.useEffect(function () {
+    var on = function () { setCats(tygCats()); setWeek(tygWeek(weekKey)); };
+    window.addEventListener('tyg-changed', on); return function () { window.removeEventListener('tyg-changed', on); };
+  }, [weekKey]);
+  React.useEffect(function () {
+    supabase.from('diary_entries').select('data').eq('id', weekKey).single().then(function (r) { if (r.data && r.data.data) { try { localStorage.setItem(weekKey, JSON.stringify(r.data.data)); } catch (e) {} setWeek(r.data.data); } }, function () {});
+  }, [weekKey]);
+  React.useEffect(function () {
+    supabase.from('diary2_cats').select('data').eq('id', 'tygodnik_cats').single().then(function (r) { if (r.data && Array.isArray(r.data.data) && r.data.data.length) { try { localStorage.setItem(TYG_KEY, JSON.stringify(r.data.data)); } catch (e) {} setCats(r.data.data); } }, function () {});
+  }, []);
+  return { cats: cats, week: week, setWeek: setWeek };
+}
+var TygCatEditor = function TygCatEditor(props) {
+  var h = React.createElement, cats = props.cats;
+  var n = React.useState(''), name = n[0], setName = n[1];
+  var g = React.useState('ogol'), grp = g[0], setGrp = g[1];
+  return h('div', { style: { background: 'var(--surface3)', borderRadius: 12, padding: 12, margin: '10px 0' } },
+    h('div', { style: { fontSize: 12, color: 'var(--muted)', marginBottom: 8 } }, 'Zmiana nazwy lub usunięcie kategorii działa od razu w Dzienniku i w Tygodniku. Oceny z usuniętych kategorii zostają w bazie, ale nie są liczone.'),
+    cats.map(function (c) {
+      return h('div', { key: c.id, style: { display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 } },
+        h('span', { style: { width: 10, height: 24, borderRadius: 3, background: (TYG_GROUPS[c.group] || TYG_GROUPS.ogol).color, flexShrink: 0 } }),
+        h('input', { defaultValue: c.label, onBlur: function (e) { var v = e.target.value.trim(); if (v && v !== c.label) tygSaveCats(cats.map(function (x) { return x.id === c.id ? Object.assign({}, x, { label: v }) : x; })); }, style: { flex: 1, minWidth: 0 } }),
+        h('select', { value: c.group, onChange: function (e) { var v = e.target.value; tygSaveCats(cats.map(function (x) { return x.id === c.id ? Object.assign({}, x, { group: v }) : x; })); }, style: { width: 110 } }, Object.keys(TYG_GROUPS).map(function (k) { return h('option', { key: k, value: k }, TYG_GROUPS[k].label); })),
+        h('button', { type: 'button', title: 'Usuń', onClick: function () { if (window.confirm('Usunąć „' + c.label + '” z Dziennika i Tygodnika?')) tygSaveCats(cats.filter(function (x) { return x.id !== c.id; })); }, style: { background: 'none', border: 'none', color: '#ef4444', fontSize: 18, cursor: 'pointer' } }, '🗑'));
+    }),
+    h('div', { style: { display: 'flex', gap: 6, marginTop: 8 } },
+      h('input', { value: name, placeholder: 'Nowa kategoria…', onChange: function (e) { setName(e.target.value); }, style: { flex: 1, minWidth: 0 } }),
+      h('select', { value: grp, onChange: function (e) { setGrp(e.target.value); }, style: { width: 110 } }, Object.keys(TYG_GROUPS).map(function (k) { return h('option', { key: k, value: k }, TYG_GROUPS[k].label); })),
+      h('button', { className: 'btn btn-primary', onClick: function () { var l = name.trim(); if (l) { tygSaveCats(cats.concat([{ id: 'c_' + Date.now(), label: l, group: grp }])); setName(''); } } }, '+')),
+    h('button', { className: 'btn btn-ghost', style: { fontSize: 12, marginTop: 8 }, onClick: function () { if (window.confirm('Przywrócić domyślną listę kategorii?')) tygSaveCats(TYG_DEFAULT); } }, 'Przywróć domyślne'));
+};
+
+// Dziennik: dzisiejszy dzień, tylko odhaczanie
+var DziennikDnia = function DziennikDnia() {
+  var h = React.createElement, now = new Date(), idx = (now.getDay() + 6) % 7, dayName = DIARY_DAYS_FULL[idx];
+  var wk = getDiaryKey(getWeekStart(0)), T = useTyg(wk), cats = T.cats, week = T.week;
   var e0 = React.useState(false), edit = e0[0], setEdit = e0[1];
-  var n0 = React.useState(''), newCat = n0[0], setNewCat = n0[1];
   var s0 = React.useState({ streak: 0, total: 0 }), stats = s0[0], setStats = s0[1];
   var weekRef = React.useRef(week); weekRef.current = week;
-  var passPts = loadDiary1Settings().passPts || 70;
-
-  function emit() { try { window.dispatchEvent(new Event('diary1-changed')); } catch (e) {} }
-  function saveWeek(data) {
-    setWeek(data); weekRef.current = data;
-    try { localStorage.setItem(weekKey, JSON.stringify(data)); } catch (e) {}
-    supabase.from('diary_entries').upsert({ id: weekKey, data: data }).then(function () { notifyDiaryChanged(); computeStats(); });
-    emit();
-  }
-  function saveCats(next) {
-    setCats(next);
-    try { localStorage.setItem(DIARY1_CATS_KEY, JSON.stringify(next)); } catch (e) {}
-    supabase.from('diary2_cats').upsert({ id: 'd1_global', data: next }).then(function () {});
-    emit();
-  }
-  function dayOf(data) { var d = (data && data[dayFull]) || {}; return { scores: d.scores || {}, tasks: d.tasks || ['', '', '', ''] }; }
-  function toggle(id) {
-    var cur = dayOf(weekRef.current), sc = Object.assign({}, cur.scores);
-    sc[id] = sc[id] === 10 ? 0 : 10;
-    var next = Object.assign({}, weekRef.current); next[dayFull] = Object.assign({}, cur, { scores: sc });
-    saveWeek(next);
-  }
-  function setTask(i, v) {
-    var cur = dayOf(weekRef.current), tasks = (cur.tasks || ['', '', '', '']).slice(); tasks[i] = v;
-    var next = Object.assign({}, weekRef.current); next[dayFull] = Object.assign({}, cur, { tasks: tasks });
-    saveWeek(next);
-  }
-  // serie i odznaki z ostatnich 10 tygodni
-  function computeStats() {
+  var pass = tygPass(), day = tygDay(week, dayName), max = cats.length * 10, pts = tygPts(week, dayName, cats);
+  function toggle(id) { var next = tygToggle(weekRef.current, dayName, id); weekRef.current = next; T.setWeek(next); tygSaveWeek(wk, next); setTimeout(compute, 400); }
+  function setTask(i, v) { var tasks = day.tasks.slice(); tasks[i] = v; var next = Object.assign({}, weekRef.current); next[dayName] = Object.assign({}, week[dayName] || {}, { scores: day.scores, tasks: tasks }); weekRef.current = next; T.setWeek(next); tygSaveWeek(wk, next); }
+  function compute() {
     var keys = [], starts = [];
     for (var o = 0; o > -10; o--) { var ws = getWeekStart(o); starts.push(ws); keys.push(getDiaryKey(ws)); }
     supabase.from('diary_entries').select('id,data').in('id', keys).then(function (res) {
       var map = {}; (res.data || []).forEach(function (x) { map[x.id] = x.data; });
-      map[weekKey] = weekRef.current;
-      var ptsByDay = [], total = 0;                                    // od najstarszego do dziś
-      for (var k = starts.length - 1; k >= 0; k--) {
-        for (var d = 0; d < 7; d++) {
-          var dt = new Date(starts[k]); dt.setDate(dt.getDate() + d);
-          if (dt > now) continue;
-          var dd = (map[keys[k]] || {})[DIARY_DAYS_FULL[d]], sum = 0;
-          if (dd && dd.scores) Object.keys(dd.scores).forEach(function (c) { sum += Number(dd.scores[c]) || 0; });
-          total += sum / 10; ptsByDay.push(sum);
-        }
+      map[wk] = weekRef.current; var list = [], total = 0, cs = tygCats();
+      for (var k = starts.length - 1; k >= 0; k--) for (var d = 0; d < 7; d++) {
+        var dt = new Date(starts[k]); dt.setDate(dt.getDate() + d); if (dt > now) continue;
+        var p = tygPts(map[keys[k]] || {}, DIARY_DAYS_FULL[d], cs); total += p / 10; list.push(p);
       }
-      var streak = 0, i = ptsByDay.length - 1;
-      if (ptsByDay[i] < passPts) i--;                                  // dziś jeszcze trwa, nie przerywa serii
-      for (; i >= 0 && ptsByDay[i] >= passPts; i--) streak++;
+      var streak = 0, i = list.length - 1; if (list[i] < pass) i--;
+      for (; i >= 0 && list[i] >= pass; i--) streak++;
       setStats({ streak: streak, total: Math.round(total) });
     }, function () {});
   }
-  React.useEffect(function () {
-    supabase.from('diary_entries').select('data').eq('id', weekKey).single().then(function (res) { if (res.data && res.data.data) { setWeek(res.data.data); weekRef.current = res.data.data; try { localStorage.setItem(weekKey, JSON.stringify(res.data.data)); } catch (e) {} } computeStats(); }, function () { computeStats(); });
-    supabase.from('diary2_cats').select('data').eq('id', 'd1_global').single().then(function (res) { if (res.data && Array.isArray(res.data.data) && res.data.data.length) { setCats(res.data.data); try { localStorage.setItem(DIARY1_CATS_KEY, JSON.stringify(res.data.data)); } catch (e) {} } }, function () {});
-    var on = function () { setCats(loadDiary1Cats()); try { var s = localStorage.getItem(weekKey); if (s) { setWeek(JSON.parse(s)); weekRef.current = JSON.parse(s); } } catch (e) {} };
-    window.addEventListener('diary1-changed', on); return function () { window.removeEventListener('diary1-changed', on); };
-  }, []);
-
-  var day = dayOf(week), done = cats.filter(function (c) { return day.scores[c.id] === 10; }).length, pts = done * 10, maxPts = cats.length * 10;
-  var BADGES = [['🔥', '3 dni serii', stats.streak >= 3], ['🔥', '7 dni serii', stats.streak >= 7], ['🔥', '14 dni serii', stats.streak >= 14], ['🏆', '30 dni serii', stats.streak >= 30], ['✅', 'Pełny dzień', maxPts > 0 && done === cats.length], ['💯', '100 odhaczeń', stats.total >= 100], ['🌟', '300 odhaczeń', stats.total >= 300]];
-  var chip = function (on) { return { display: 'flex', alignItems: 'center', gap: 8, padding: '12px 14px', borderRadius: 12, border: '1px solid ' + (on ? '#22c55e' : 'var(--border)'), background: on ? 'rgba(34,197,94,.15)' : 'var(--surface2)', color: 'var(--text)', cursor: 'pointer', fontSize: 14, fontWeight: 600, textAlign: 'left' }; };
+  React.useEffect(compute, []);
+  var open = cats.filter(function (c) { return day.scores[c.id] !== 10; }), done = cats.filter(function (c) { return day.scores[c.id] === 10; });
+  var row = function (c, isDone) {
+    var col = (TYG_GROUPS[c.group] || TYG_GROUPS.ogol).color;
+    return h('button', { key: c.id, type: 'button', onClick: function () { toggle(c.id); }, style: { display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', padding: '11px 14px', marginBottom: 6, borderRadius: 12, cursor: 'pointer', color: 'var(--text)', fontSize: 15, fontWeight: 600, border: '1px solid var(--border)', borderLeft: '5px solid ' + col, background: isDone ? 'rgba(34,197,94,.1)' : 'var(--surface2)', opacity: isDone ? .75 : 1 } },
+      h('span', { style: { fontSize: 18 } }, isDone ? '✅' : '⬜'), h('span', { style: { textDecoration: isDone ? 'line-through' : 'none' } }, c.label));
+  };
+  var BADGES = [['🔥', '3 dni serii', stats.streak >= 3], ['🔥', '7 dni', stats.streak >= 7], ['🔥', '14 dni', stats.streak >= 14], ['🏆', '30 dni', stats.streak >= 30], ['✅', 'Pełny dzień', max > 0 && done.length === cats.length], ['💯', '100 odhaczeń', stats.total >= 100], ['🌟', '300 odhaczeń', stats.total >= 300]];
   return h('div', { className: 'card', style: { marginBottom: 20 } },
-    h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 } },
-      h('h3', { style: { fontFamily: 'Syne', fontSize: 18, flex: 1, margin: 0 } }, '☑️ Dziennik dnia · ' + dayFull),
-      h('span', { style: { fontSize: 13, color: 'var(--muted)' } }, '🔥 seria: ' + stats.streak + ' · ' + pts + '/' + maxPts + ' pkt' + (pts >= passPts ? ' ✓ dzień udany' : '')),
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
+      h('h3', { style: { fontFamily: 'Syne', fontSize: 18, flex: 1, margin: 0 } }, '☑️ Dziennik · ' + dayName),
       h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { setEdit(!edit); } }, edit ? 'Gotowe' : '✏️ Kategorie')),
-    h('div', { style: { height: 6, background: 'var(--surface3)', borderRadius: 3, marginBottom: 12 } }, h('div', { style: { height: 6, width: Math.min(100, maxPts ? pts / maxPts * 100 : 0) + '%', background: pts >= passPts ? '#22c55e' : 'var(--eng)', borderRadius: 3 } })),
-    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 } },
-      cats.map(function (c) {
-        var on = day.scores[c.id] === 10;
-        if (!edit) return h('button', { key: c.id, type: 'button', style: chip(on), onClick: function () { toggle(c.id); } }, h('span', { style: { fontSize: 18 } }, on ? '✅' : '⬜'), c.label || c.id);
-        return h('div', { key: c.id, style: Object.assign({}, chip(false), { cursor: 'default', gap: 4, padding: '6px 8px' }) },
-          h('input', { defaultValue: c.label || c.id, onBlur: function (e) { var v = e.target.value.trim(); if (v && v !== c.label) saveCats(cats.map(function (x) { return x.id === c.id ? { id: x.id, label: v } : x; })); }, style: { width: '100%', minWidth: 0, fontSize: 13 } }),
-          h('button', { type: 'button', title: 'Usuń', onClick: function () { if (window.confirm('Usunąć kategorię „' + (c.label || c.id) + '”? Dotychczasowe oceny zostaną w bazie, ale nie będą liczone w tym dzienniku.')) saveCats(cats.filter(function (x) { return x.id !== c.id; })); }, style: { background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', fontSize: 16 } }, '🗑'));
-      })),
-    edit && h('div', { style: { display: 'flex', gap: 8, marginTop: 10 } },
-      h('input', { value: newCat, placeholder: 'Nowa kategoria…', onChange: function (e) { setNewCat(e.target.value); }, style: { flex: 1 } }),
-      h('button', { className: 'btn btn-primary', onClick: function () { var l = newCat.trim(); if (l) { saveCats(cats.concat([{ id: 'c_' + Date.now(), label: l }])); setNewCat(''); } } }, '+ Dodaj')),
-    !edit && done < cats.length && h('div', { style: { fontSize: 12, color: 'var(--muted)', marginTop: 10 } }, 'Zostało na dziś: ' + cats.filter(function (c) { return day.scores[c.id] !== 10; }).map(function (c) { return c.label || c.id; }).join(', ')),
-    !edit && cats.length > 0 && done === cats.length && h('div', { style: { fontSize: 13, color: '#22c55e', marginTop: 10, fontWeight: 700 } }, '🎉 Wszystko zrobione na dziś!'),
+    h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--muted)', marginBottom: 6 } },
+      h('span', null, '🔥 seria: ' + stats.streak), h('span', null, pts + ' / ' + max + ' pkt · udany od ' + pass + (pts >= pass ? ' ✓' : ''))),
+    h('div', { style: { position: 'relative', height: 8, background: 'var(--surface3)', borderRadius: 4, marginBottom: 14 } },
+      h('div', { style: { height: 8, width: Math.min(100, max ? pts / max * 100 : 0) + '%', background: pts >= pass ? '#22c55e' : 'var(--eng)', borderRadius: 4, transition: 'width .3s' } }),
+      max > 0 && h('div', { style: { position: 'absolute', top: -2, left: pass / max * 100 + '%', width: 2, height: 12, background: 'var(--text)', opacity: .6 } })),
+    edit && h(TygCatEditor, { cats: cats }),
+    !edit && open.length > 0 && h('div', { style: { fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 6 } }, 'Do zrobienia (' + open.length + ')'),
+    !edit && open.map(function (c) { return row(c, false); }),
+    !edit && open.length === 0 && cats.length > 0 && h('div', { style: { color: '#22c55e', fontWeight: 700, margin: '8px 0 12px' } }, '🎉 Wszystko zrobione na dziś!'),
+    !edit && done.length > 0 && h('div', { style: { fontSize: 12, color: '#22c55e', fontWeight: 700, margin: '14px 0 6px' } }, '✅ Zrealizowane: ' + done.length + ' z ' + cats.length + (open.length ? ' · zostało już tylko ' + open.length : '')),
+    !edit && done.map(function (c) { return row(c, true); }),
     h('div', { style: { marginTop: 14 } },
       h('div', { style: { fontSize: 12, color: 'var(--muted)', marginBottom: 6, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em' } }, 'Co zrobić dziś (3 rzeczy)'),
-      [0, 1, 2].map(function (i) { return h('input', { key: i, value: (day.tasks || [])[i] || '', placeholder: (i + 1) + '.', onChange: function (e) { setTask(i, e.target.value); }, style: { width: '100%', boxSizing: 'border-box', marginBottom: 6 } }); })),
-    h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 } },
-      BADGES.map(function (b, i) { return h('span', { key: i, title: b[1], style: { fontSize: 12, padding: '4px 10px', borderRadius: 20, border: '1px solid ' + (b[2] ? '#fbbf24' : 'var(--border)'), background: b[2] ? 'rgba(251,191,36,.15)' : 'transparent', color: b[2] ? 'var(--text)' : 'var(--muted)', opacity: b[2] ? 1 : .55 } }, b[0] + ' ' + b[1]); })));
+      [0, 1, 2].map(function (i) { return h('input', { key: i, value: day.tasks[i] || '', placeholder: (i + 1) + '.', onChange: function (e) { setTask(i, e.target.value); }, style: { width: '100%', boxSizing: 'border-box', marginBottom: 6 } }); })),
+    h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 } },
+      BADGES.map(function (b, i) { return h('span', { key: i, style: { fontSize: 12, padding: '4px 10px', borderRadius: 20, border: '1px solid ' + (b[2] ? '#fbbf24' : 'var(--border)'), background: b[2] ? 'rgba(251,191,36,.15)' : 'transparent', color: b[2] ? 'var(--text)' : 'var(--muted)', opacity: b[2] ? 1 : .55 } }, b[0] + ' ' + b[1]); })));
+};
+
+// Tygodnik: tydzień wypełnia się z Dziennika, komórki można też klikać
+var Tygodnik = function Tygodnik() {
+  var h = React.createElement;
+  var o0 = React.useState(0), off = o0[0], setOff = o0[1];
+  var e0 = React.useState(false), edit = e0[0], setEdit = e0[1];
+  var ws = getWeekStart(off), wk = getDiaryKey(ws), T = useTyg(wk), cats = T.cats, week = T.week;
+  var now = new Date(); now.setHours(0, 0, 0, 0);
+  var pass = tygPass(), max = cats.length * 10, weekRef = React.useRef(week); weekRef.current = week;
+  var days = DIARY_DAYS_FULL.map(function (n, i) { var d = new Date(ws); d.setDate(d.getDate() + i); return { name: n, short: ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd'][i], date: d, future: d > now, today: d.getTime() === now.getTime() }; });
+  function toggle(name, id) { var next = tygToggle(weekRef.current, name, id); weekRef.current = next; T.setWeek(next); tygSaveWeek(wk, next); }
+  var totals = days.map(function (d) { return tygPts(week, d.name, cats); });
+  var weekSum = totals.reduce(function (a, b) { return a + b; }, 0), okDays = days.filter(function (d, i) { return !d.future && totals[i] >= pass; }).length;
+  var cell = { padding: '4px', textAlign: 'center', borderBottom: '1px solid var(--border)' };
+  var groups = Object.keys(TYG_GROUPS);
+  return h('div', { className: 'card', style: { marginBottom: 20 } },
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 } },
+      h('h3', { style: { fontFamily: 'Syne', fontSize: 18, flex: 1, margin: 0 } }, '📅 Tygodnik'),
+      h('button', { className: 'btn btn-ghost', style: { fontSize: 13 }, onClick: function () { setOff(off - 1); } }, '←'),
+      h('span', { style: { fontSize: 13, minWidth: 120, textAlign: 'center' } }, formatWeekLabel(ws)),
+      h('button', { className: 'btn btn-ghost', style: { fontSize: 13 }, disabled: off >= 0, onClick: function () { setOff(off + 1); } }, '→'),
+      h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { setEdit(!edit); } }, edit ? 'Gotowe' : '✏️ Kategorie')),
+    h('div', { style: { fontSize: 13, color: 'var(--muted)', marginBottom: 10 } }, 'Tydzień: ' + weekSum + ' / ' + max * 7 + ' pkt · udane dni: ' + okDays + ' / 7 (dzień udany od ' + pass + ' z ' + max + ' pkt)'),
+    edit && h(TygCatEditor, { cats: cats }),
+    h('div', { style: { overflowX: 'auto' } },
+      h('table', { style: { borderCollapse: 'collapse', width: '100%', minWidth: 420, fontSize: 13 } },
+        h('thead', null, h('tr', null,
+          h('th', { style: Object.assign({}, cell, { textAlign: 'left', position: 'sticky', left: 0, background: 'var(--surface)', zIndex: 1, minWidth: 110 }) }, ''),
+          days.map(function (d) { return h('th', { key: d.name, style: Object.assign({}, cell, { color: d.today ? 'var(--eng)' : 'var(--muted)', fontWeight: d.today ? 800 : 600 }) }, d.short, h('div', { style: { fontSize: 10, fontWeight: 400 } }, d.date.getDate() + '.' + ('0' + (d.date.getMonth() + 1)).slice(-2))); }))),
+        h('tbody', null,
+          groups.map(function (g) {
+            var list = cats.filter(function (c) { return c.group === g; }); if (!list.length) return null;
+            return [h('tr', { key: 'h' + g }, h('td', { colSpan: 8, style: { padding: '8px 4px 2px', fontSize: 11, fontWeight: 700, color: TYG_GROUPS[g].color, textTransform: 'uppercase', letterSpacing: '.05em' } }, TYG_GROUPS[g].label))].concat(list.map(function (c) {
+              return h('tr', { key: c.id },
+                h('td', { style: Object.assign({}, cell, { textAlign: 'left', position: 'sticky', left: 0, background: 'var(--surface)', borderLeft: '4px solid ' + TYG_GROUPS[g].color, paddingLeft: 8, fontWeight: 600, whiteSpace: 'nowrap' }) }, c.label),
+                days.map(function (d) {
+                  var on = tygDay(week, d.name).scores[c.id] === 10;
+                  return h('td', { key: d.name, style: cell }, h('button', { type: 'button', disabled: d.future, onClick: function () { toggle(d.name, c.id); }, style: { width: 30, height: 30, borderRadius: 8, border: '1px solid ' + (on ? TYG_GROUPS[g].color : 'var(--border)'), background: on ? TYG_GROUPS[g].color : 'transparent', color: '#fff', fontWeight: 800, cursor: d.future ? 'default' : 'pointer', opacity: d.future ? .25 : 1 } }, on ? '✓' : ''));
+                }));
+            }));
+          }),
+          h('tr', { key: 'sum' },
+            h('td', { style: Object.assign({}, cell, { textAlign: 'left', position: 'sticky', left: 0, background: 'var(--surface)', fontWeight: 800 }) }, 'Razem'),
+            days.map(function (d, i) { var ok = !d.future && totals[i] >= pass; return h('td', { key: d.name, style: Object.assign({}, cell, { fontWeight: 800, color: d.future ? 'var(--muted)' : ok ? '#22c55e' : 'var(--text)' }) }, d.future ? '' : totals[i], ok ? h('div', { style: { fontSize: 10 } }, 'udany') : null); }))))));
 };
 
 var DiaryView = function DiaryView() {
@@ -17259,7 +17329,7 @@ function App() {
         chatData: state.chatData || { math: [], polish: [], english: [] },
         onUpdate: updateChatData
       })),
-      /*#__PURE__*/React.createElement('div', {style: hide('diary')}, React.createElement(DiaryToday, null), /*#__PURE__*/React.createElement(DiaryView, null), /*#__PURE__*/React.createElement(DiaryView2, null), /*#__PURE__*/React.createElement(ShopView, null), React.createElement('button', {className: 'btn btn-ghost only-mobile', style: {width: '100%', marginTop: 16, padding: 14}, onClick: function () { setView('god'); window.scrollTo(0, 0); }}, '🕒 God')),
+      /*#__PURE__*/React.createElement('div', {style: hide('diary')}, React.createElement(DziennikDnia, null), React.createElement(Tygodnik, null), /*#__PURE__*/React.createElement(ShopView, null), React.createElement('button', {className: 'btn btn-ghost only-mobile', style: {width: '100%', marginTop: 16, padding: 14}, onClick: function () { setView('god'); window.scrollTo(0, 0); }}, '🕒 God')),
       React.createElement('div', {style: hide('ustna')}, React.createElement(OralView, {english: state.subjects.english, polish: state.subjects.polish, onUpdate: updateSubject})),
       /*#__PURE__*/React.createElement('div', {style: hide('god')}, /*#__PURE__*/React.createElement(GodView, null)),
       /*#__PURE__*/React.createElement('div', {style: hide('check')}, /*#__PURE__*/React.createElement(CheckView, null)),
