@@ -9725,9 +9725,20 @@ var EngQuiz = function EngQuiz(_ref23) {
     if (!qAnswered || qPhase !== 'quiz') return;
     var last = qResults[qResults.length - 1];
     if (!last) return;
+    if (last.ok) {
+      var cmb = 0; for (var q = qResults.length - 1; q >= 0 && qResults[q].ok; q--) cmb++;
+      if (cmb === 5 || cmb === 10 || cmb === 15 || cmb === 20) { fxToast('🔥', 'Combo x' + cmb + '!', 'Poprawne odpowiedzi z rzędu'); fxSound('combo'); if (cmb === 10) fxAward('combo10'); }
+      else fxSound('tick');
+    }
     var t = setTimeout(function () { nextRef.current(); }, last.ok ? 500 : 1500);
     return function () { clearTimeout(t); };
   }, [qAnswered, qIdx, qPhase]);
+  React.useEffect(function () {
+    if (qPhase !== 'result' || !qResults.length) return;
+    var okN = qResults.filter(function (x) { return x.ok; }).length, tot = qResults.length;
+    if (tot >= 5 && okN === tot) { fxAward('quiz_flawless'); fxConfetti(90); }
+    else if (tot >= 5 && okN / tot >= .8) { if (!fxAward('quiz_80')) fxToast('👏', 'Świetny wynik: ' + Math.round(okN / tot * 100) + '%', okN + ' z ' + tot); }
+  }, [qPhase]);
   var qInputRef = useRef(null);
   var qIqRef = useRef(false), qReq = useRef({});
 
@@ -9916,7 +9927,7 @@ var EngQuiz = function EngQuiz(_ref23) {
     if (!cur) return null;
     return React.createElement('div',null,
       React.createElement('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12}},
-        React.createElement('span',{style:{color:'var(--muted)',fontSize:13}},'Pytanie '+(qIdx+1)+' / '+qDeck.length),
+        React.createElement('span',{style:{color:'var(--muted)',fontSize:13}},'Pytanie '+(qIdx+1)+' / '+qDeck.length+(function(){var c=0;for(var z=qResults.length-1;z>=0&&qResults[z].ok;z--)c++;return c>=3?'   🔥 x'+c:'';})()),
         React.createElement('span',{style:{fontSize:11,color:'var(--muted)'}},(cur.typing?'⌨️ Wpisz':'🔘 Wybierz')),
         React.createElement('button',{onClick:function(){setQPhase('menu');},style:{background:'rgba(239,68,68,.15)',border:'1px solid #ef4444',color:'#ef4444',borderRadius:8,cursor:'pointer',fontWeight:700,fontSize:15,padding:'5px 12px'}},'✕')
       ),
@@ -14291,6 +14302,63 @@ function autoGrowDiaryTextarea(el) {
   el.style.height = 'auto';
   el.style.height = Math.max(el.scrollHeight, 70) + 'px';
 }
+// ===== efekty motywacyjne: lekkie, wyłączalne (tryb: all / quiet / off) =====
+var FX_MODE_KEY = 'fx_mode', FX_ACH_KEY = 'fx_ach';
+var FX_ACH = [['day_pass', '🎯', 'Pierwszy dzień udany'], ['day_full', '✅', 'Pełny dzień (wszystko odhaczone)'], ['streak3', '🔥', '3 dni serii'], ['streak7', '🔥', '7 dni serii'], ['streak14', '🔥', '14 dni serii'], ['streak30', '🏆', '30 dni serii'], ['quiz_flawless', '💎', 'Bezbłędny quiz'], ['combo10', '⚡', 'Combo x10 w quizie'], ['quiz_80', '👏', 'Quiz powyżej 80%']];
+function fxMode() { try { return localStorage.getItem(FX_MODE_KEY) || 'all'; } catch (e) { return 'all'; } }
+function fxSetMode(m) { try { localStorage.setItem(FX_MODE_KEY, m); } catch (e) {} }
+function fxReduced() { try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; } }
+var fxAudioCtx = null;
+function fxSound(kind) {
+  if (fxMode() !== 'all') return;
+  try {
+    fxAudioCtx = fxAudioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    var ctx = fxAudioCtx, t = ctx.currentTime, seq = { tick: [[740, .05]], win: [[523, .1], [659, .1], [784, .2]], big: [[523, .1], [659, .1], [784, .1], [1047, .32]], combo: [[880, .07], [1175, .12]] }[kind] || [];
+    seq.forEach(function (n) {
+      var o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = n[0];
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.07, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + n[1]);
+      o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + n[1] + .02); t += n[1];
+    });
+  } catch (e) {}
+}
+function fxVibrate(ms) { if (fxMode() === 'off') return; try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+function fxToast(icon, title, sub) {
+  if (fxMode() === 'off') return;
+  var el = document.createElement('div');
+  el.style.cssText = 'position:fixed;top:16px;left:50%;transform:translate(-50%,-40px);opacity:0;z-index:9999;background:var(--surface2,#1e2230);color:var(--text,#fff);border:1px solid #fbbf24;border-radius:14px;padding:12px 18px;box-shadow:0 8px 30px rgba(0,0,0,.5);font-family:Outfit,sans-serif;transition:transform .35s,opacity .35s;max-width:90vw;text-align:center;pointer-events:none';
+  var a = document.createElement('div'), b = document.createElement('div');
+  a.style.cssText = 'font-size:15px;font-weight:700'; b.style.cssText = 'font-size:12px;opacity:.75;margin-top:2px';
+  a.textContent = icon + ' ' + title; b.textContent = sub || ''; el.appendChild(a); if (sub) el.appendChild(b); document.body.appendChild(el);
+  requestAnimationFrame(function () { el.style.transform = 'translate(-50%,0)'; el.style.opacity = '1'; });
+  setTimeout(function () { el.style.opacity = '0'; el.style.transform = 'translate(-50%,-40px)'; setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 400); }, 3200);
+}
+function fxConfetti(n) {
+  if (fxMode() === 'off' || fxReduced()) return;
+  var cv = document.createElement('canvas'), W = window.innerWidth, H = window.innerHeight;
+  cv.width = W; cv.height = H; cv.style.cssText = 'position:fixed;inset:0;z-index:9998;pointer-events:none';
+  document.body.appendChild(cv);
+  var ctx = cv.getContext('2d'), cols = ['#fbbf24', '#22c55e', '#3b82f6', '#ef4444', '#a855f7', '#f472b6'], P = [];
+  for (var i = 0; i < (n || 70); i++) P.push({ x: W / 2 + (Math.random() - .5) * 80, y: H * .35, vx: (Math.random() - .5) * 9, vy: -Math.random() * 9 - 3, s: 4 + Math.random() * 5, c: cols[i % cols.length], r: Math.random() * 6 });
+  var start = performance.now();
+  (function frame(now) {
+    var dt = now - start; ctx.clearRect(0, 0, W, H);
+    P.forEach(function (p) { p.vy += .28; p.x += p.vx; p.y += p.vy; p.r += .2; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.globalAlpha = Math.max(0, 1 - dt / 1700); ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * .6); ctx.restore(); });
+    if (dt < 1700) requestAnimationFrame(frame); else if (cv.parentNode) cv.parentNode.removeChild(cv);
+  })(start);
+}
+function fxUnlocked() { try { return JSON.parse(localStorage.getItem(FX_ACH_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function fxAward(id) {
+  var u = fxUnlocked(); if (u[id]) return false;
+  var a = FX_ACH.filter(function (x) { return x[0] === id; })[0]; if (!a) return false;
+  u[id] = Date.now(); try { localStorage.setItem(FX_ACH_KEY, JSON.stringify(u)); } catch (e) {}
+  fxToast('🏅', 'Osiągnięcie: ' + a[2], a[1]); fxConfetti(60); fxSound('win'); return true;
+}
+function fxOncePerDay(tag, fn) {
+  var k = 'fx_day_' + tag + '_' + new Date().toISOString().slice(0, 10);
+  try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch (e) {}
+  fn();
+}
+
 // ===== Dziennik (dzień) i Tygodnik: jedna wspólna lista kategorii =====
 var TYG_KEY = 'tygodnik_cats', TYG_SET_KEY = 'tygodnik_settings';
 var TYG_GROUPS = { ogol: { label: 'Ogólne', color: '#f59e0b' }, ang: { label: 'Angielski', color: '#3b82f6' }, mat: { label: 'Matematyka', color: '#ef4444' }, pol: { label: 'Polski', color: '#a855f7' } };
@@ -14366,7 +14434,17 @@ var DziennikDnia = function DziennikDnia() {
   var s0 = React.useState({ streak: 0, total: 0 }), stats = s0[0], setStats = s0[1];
   var weekRef = React.useRef(week); weekRef.current = week;
   var pass = tygPass(), day = tygDay(week, dayName), max = cats.length * 10, pts = tygPts(week, dayName, cats);
-  function toggle(id) { var next = tygToggle(weekRef.current, dayName, id); weekRef.current = next; T.setWeek(next); tygSaveWeek(wk, next); setTimeout(compute, 400); }
+  var fm = React.useState(fxMode()), mode = fm[0], setMode = fm[1];
+  function toggle(id) {
+    var before = tygPts(weekRef.current, dayName, cats), next = tygToggle(weekRef.current, dayName, id), after = tygPts(next, dayName, cats);
+    weekRef.current = next; T.setWeek(next); tygSaveWeek(wk, next); setTimeout(compute, 400);
+    if (after > before) {
+      fxVibrate(10);
+      if (max > 0 && after === max) { fxOncePerDay('full', function () { fxToast('🎉', 'Pełny dzień!', 'Wszystko odhaczone: ' + max + ' pkt'); fxConfetti(110); fxSound('big'); }); fxAward('day_full'); }
+      else if (before < pass && after >= pass) { fxOncePerDay('pass', function () { fxToast('🎯', 'Dzień udany!', after + ' pkt, próg ' + pass + ' osiągnięty'); fxConfetti(70); fxSound('win'); }); fxAward('day_pass'); }
+      else fxSound('tick');
+    }
+  }
   function setTask(i, v) { var tasks = day.tasks.slice(); tasks[i] = v; var next = Object.assign({}, weekRef.current); next[dayName] = Object.assign({}, week[dayName] || {}, { scores: day.scores, tasks: tasks }); weekRef.current = next; T.setWeek(next); tygSaveWeek(wk, next); }
   function compute() {
     var keys = [], starts = [];
@@ -14381,6 +14459,7 @@ var DziennikDnia = function DziennikDnia() {
       var streak = 0, i = list.length - 1; if (list[i] < pass) i--;
       for (; i >= 0 && list[i] >= pass; i--) streak++;
       setStats({ streak: streak, total: Math.round(total) });
+      [3, 7, 14, 30].forEach(function (n) { if (streak >= n) fxAward('streak' + n); });
     }, function () {});
   }
   React.useEffect(compute, []);
@@ -14394,6 +14473,7 @@ var DziennikDnia = function DziennikDnia() {
   return h('div', { className: 'card', style: { marginBottom: 20 } },
     h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
       h('h3', { style: { fontFamily: 'Syne', fontSize: 18, flex: 1, margin: 0 } }, '☑️ Dziennik · ' + dayName),
+      h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, title: 'Efekty i dźwięk', onClick: function () { var m = mode === 'all' ? 'quiet' : mode === 'quiet' ? 'off' : 'all'; fxSetMode(m); setMode(m); } }, mode === 'all' ? '🔔 efekty + dźwięk' : mode === 'quiet' ? '🔕 efekty bez dźwięku' : '🚫 bez efektów'),
       h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { setEdit(!edit); } }, edit ? 'Gotowe' : '✏️ Kategorie')),
     h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--muted)', marginBottom: 6 } },
       h('span', null, '🔥 seria: ' + stats.streak), h('span', null, pts + ' / ' + max + ' pkt · udany od ' + pass + (pts >= pass ? ' ✓' : ''))),
@@ -14410,7 +14490,7 @@ var DziennikDnia = function DziennikDnia() {
       h('div', { style: { fontSize: 12, color: 'var(--muted)', marginBottom: 6, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em' } }, 'Co zrobić dziś (3 rzeczy)'),
       [0, 1, 2].map(function (i) { return h('input', { key: i, value: day.tasks[i] || '', placeholder: (i + 1) + '.', onChange: function (e) { setTask(i, e.target.value); }, style: { width: '100%', boxSizing: 'border-box', marginBottom: 6 } }); })),
     h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 } },
-      BADGES.map(function (b, i) { return h('span', { key: i, style: { fontSize: 12, padding: '4px 10px', borderRadius: 20, border: '1px solid ' + (b[2] ? '#fbbf24' : 'var(--border)'), background: b[2] ? 'rgba(251,191,36,.15)' : 'transparent', color: b[2] ? 'var(--text)' : 'var(--muted)', opacity: b[2] ? 1 : .55 } }, b[0] + ' ' + b[1]); })));
+      FX_ACH.map(function (a) { var on = !!fxUnlocked()[a[0]]; return h('span', { key: a[0], title: a[2], style: { fontSize: 12, padding: '4px 10px', borderRadius: 20, border: '1px solid ' + (on ? '#fbbf24' : 'var(--border)'), background: on ? 'rgba(251,191,36,.15)' : 'transparent', color: on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : .5 } }, (on ? a[1] : '🔒') + ' ' + a[2]); })));
 };
 
 // Tygodnik: tydzień wypełnia się z Dziennika, komórki można też klikać
