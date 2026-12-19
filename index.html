@@ -7415,6 +7415,107 @@ function senHint(ti, kind) {
   ][ti];
   return { rule: T[kind * 2], example: T[kind * 2 + 1] };
 }
+// podpowiedzi zależne od rodzaju słowa: czasownik, przymiotnik, rzeczownik, przysłówek, spójnik, wyrażenie
+var SEN_VERBS = 'apply attend take get make fall keep deal give have learn pass fail gain earn save spend miss lose book check try go break argue apologise trust invite behave happen decide choose allow suggest offer provide improve increase reduce discover explain describe recommend encourage avoid manage receive support realize reach notice include depend protect require expect order prefer prepare organize meet borrow lend bring need enjoy cancel change share recycle recover study revise concentrate relax vote download upload compare afford return exchange fit wear retire fall'.split(' ');
+// przysłówki i słowa czasu: w jakich czasach pasują i przykłady (tylko pasujące czasy)
+var SEN_ADV_INFO = {
+  finally: ['koniec ciągu wydarzeń', { 2: 'I finally passed the exam.', 3: 'We will finally finish the project.', 0: 'He finally understands the rule.' }],
+  immediately: ['natychmiast', { 2: 'I called her immediately.', 3: 'I will call you immediately.', 0: 'She answers immediately.' }],
+  recently: ['niedawno, zwykle z czasem przeszłym (albo Present Perfect, którego tu nie ćwiczysz)', { 2: 'I recently moved to a new flat.' }],
+  previously: ['wcześniej, w przeszłości', { 2: 'I previously worked in a shop.' }],
+  suddenly: ['nagle, opisuje zdarzenie w przeszłości', { 2: 'Suddenly the lights went out.' }],
+  already: ['już; najczęściej z Present Perfect, w Past Simple potocznie', { 2: 'I already ate lunch.' }],
+  still: ['nadal, trwa wciąż', { 0: 'I still live here.', 1: 'I am still waiting for him.', 2: 'She still lived with her parents.' }],
+  meanwhile: ['w międzyczasie', { 0: 'I cook. Meanwhile, he sets the table.', 1: 'I am cooking. Meanwhile, he is setting the table.', 2: 'I cooked. Meanwhile, he set the table.', 3: 'I will cook. Meanwhile, he will set the table.' }],
+  before: ['przed', { 0: 'I wash my hands before I eat.', 2: 'I washed my hands before I ate.', 3: 'I will call you before I leave.' }],
+  after: ['po', { 0: 'I relax after school.', 2: 'I relaxed after school.', 3: 'I will relax after school.' }],
+  during: ['podczas (z rzeczownikiem)', { 0: 'I sleep during the film.', 2: 'I fell asleep during the film.', 3: 'I will sleep during the flight.' }],
+  since: ['od / odkąd; z Present Perfect, w Present Simple oznacza „ponieważ”', { 0: 'Since it rains, I stay at home.', 2: 'Since it rained, I stayed at home.' }],
+  until: ['aż do', { 0: 'I wait until he comes.', 2: 'I waited until she came.', 3: 'I will wait until you come.' }],
+  today: ['dzisiaj', { 0: 'I work today.', 1: 'I am working today.', 2: 'I worked today.', 3: 'I will work today.' }],
+  tomorrow: ['jutro; plan lub przyszłość', { 1: 'I am meeting him tomorrow.', 3: 'I will call you tomorrow.' }],
+  yesterday: ['wczoraj, tylko przeszłość', { 2: 'I worked yesterday.' }],
+  soon: ['wkrótce, przyszłość', { 3: 'I will see you soon.', 0: 'The film starts soon.' }],
+  early: ['wcześnie', { 0: 'I get up early.', 2: 'I woke up early.', 3: 'I will get up early.' }],
+  late: ['późno', { 0: 'I go to bed late.', 2: 'I came home late.', 3: 'I will be late.' }],
+  always: ['zawsze', { 0: 'I always drink tea.', 1: 'He is always losing his keys.', 2: 'I always walked to school.', 3: 'I will always remember you.' }],
+  sometimes: ['czasami, nawyk', { 0: 'I sometimes walk to school.', 2: 'I sometimes walked to school.' }],
+  rarely: ['rzadko, nawyk', { 0: 'I rarely eat sweets.', 2: 'I rarely ate sweets.' }],
+  usually: ['zazwyczaj, nawyk', { 0: 'I usually walk to school.', 2: 'I usually walked to school.' }],
+  again: ['ponownie', { 0: 'I try again.', 1: 'I am trying again.', 2: 'I tried again.', 3: 'I will try again.' }],
+  while: ['podczas gdy, dwie czynności naraz', { 0: 'I read while I eat.', 1: 'I am reading while he is cooking.', 2: 'I read while I waited.', 3: 'I will read while you cook.' }],
+  yesterday_: null
+};
+var SEN_CONN_INFO = {
+  because: 'I stay at home because it rains. (przyczyna po „because”)', so: 'It rained, so I stayed at home. (skutek po „so”)', but: 'I like tea, but I don\'t like coffee.',
+  if: 'If it rains, I will stay at home. (po „if” czas teraźniejszy, nie „will”)', although: 'Although it was cold, I went out. („although” + zdanie, nie „but”)', however: 'It was cold. However, I went out. (osobne zdanie, po przecinku)',
+  therefore: 'It rained. Therefore, I stayed at home.', instead: 'I didn\'t go out. Instead, I stayed at home.', 'in addition': 'I like tea. In addition, I like coffee.', 'in fact': 'I thought it was easy. In fact, it was hard.',
+  also: 'I work and I also study.', "that's why": 'It rained. That\'s why I stayed at home.', 'for example': 'I like fruit, for example apples.', especially: 'I like fruit, especially apples.', probably: 'I will probably stay at home.', definitely: 'I will definitely come.', actually: 'Actually, I don\'t like tea.', firstly: 'Firstly, I want to say thank you.'
+};
+var SEN_HARD_SEC = ['dni tygodnia', 'miesiące', 'przyimki', 'wyrażenia z przyimkami', 'pytania i dodatkowe słowa', 'czasowniki posiłkowe i formy', 'polecenia maturalne', 'zwroty do dyskusji', 'email i opowiadanie', 'opis obrazka', 'łączniki', 'czas i kolejność'];
+var SEN_HARD_WORDS = ['nearby', 'in advance', 'intentionally', 'by force', 'against the law', "i'd like to order", 'can i have', 'could we order'];
+function senTooHard(en, sec) {
+  var plain = (sec || '').replace(/^[^A-Za-z\u0104-\u017c]+/, '').trim().toLowerCase();
+  if (SEN_HARD_SEC.indexOf(plain) !== -1) return true;
+  return SEN_HARD_WORDS.indexOf((en || '').toLowerCase().replace(/[.?!\u2026]/g, '').trim()) !== -1;
+}
+function senClass(en, sec) {
+  var w = (en || '').trim().toLowerCase(), sn = (sec || '').toLowerCase(), first = w.split(' ')[0];
+  if (SEN_ADV_INFO[w]) return 'adv';
+  if (SEN_CONN_INFO[w]) return 'conn';
+  if (/czasowniki/.test(sn)) return 'verb';
+  if (/przymiotniki/.test(sn)) return 'adj';
+  if (/rzeczowniki/.test(sn)) return 'noun';
+  if (/zwroty|email|polecenia|przyimki|wyra/.test(sn)) return 'phrase';
+  if (/dni tygodnia|miesi/.test(sn)) return 'time';
+  if (w.indexOf(' ') !== -1 && (SEN_VERBS.indexOf(first) !== -1 || SEN_IRREG[first])) return 'verb';
+  if (w.indexOf(' ') === -1 && /(ed|ful|ous|able|ive|al|ic|ent|ant|ly)$/.test(w) && w.length > 4) return /ly$/.test(w) ? 'adv' : 'adj';
+  if (w.indexOf(' ') === -1 && SEN_VERBS.indexOf(w) !== -1) return 'verb';
+  if (/wygląd|człowiek/.test(sn) && w.indexOf(' ') === -1) return ['beard', 'glasses', 'freckles', 'moustache', 'fringe', 'wrinkles', 'tan', 'childhood', 'adult', 'teenager'].indexOf(w) !== -1 ? 'noun' : 'adj';
+  if (/relacje|dom i mieszk|edukacja|praca|podr|zdrowie|środowisko|wygląd|zakupy|ubrania|jedzenie|czas wolny|organizacja|miasto|państwo|przest|sprzęt|technologia/.test(sn)) return w.indexOf(' ') !== -1 ? 'phrase' : 'noun';
+  return 'other';
+}
+// treść podpowiedzi dla słowa w danym czasie i rodzaju zdania
+function senGuide(word, sec, ti, kind) {
+  var w = (word || '').trim(), lw = w.toLowerCase(), cls = senClass(w, sec), TN = ['Present Simple', 'Present Continuous', 'Past Simple', 'Future Simple'];
+  var lines = [], title = '', na = false;
+  if (cls === 'verb') {
+    title = 'Czasownik: układasz zdanie wg schematu z tabeli';
+    var f = [["I " + w + ' ...', "I don't " + w + ' ...', 'Do you ' + w + ' ...?'], ['I am + (' + w + ' + -ing) ...', 'I am not + (' + w + ' + -ing) ...', 'Are you + (' + w + ' + -ing) ...?'], ['I + (' + w + ' w przeszłości) ...', "I didn't " + w + ' ...', 'Did you ' + w + ' ...?'], ['I will ' + w + ' ...', "I won't " + w + ' ...', 'Will you ' + w + ' ...?']][ti][kind];
+    lines.push(['Szkielet', f]);
+    if (ti === 2 && kind === 0) lines.push(['Pamiętaj', 'forma przeszła: regularne + -ed (worked), nieregularne trzeba znać (go → went)']);
+  } else if (cls === 'adj') {
+    title = 'Przymiotnik: używasz go z „to be” (am / is / are, was / were, will be)';
+    var A = [['I am ' + w + '.', 'I am not ' + w + '.', 'Are you ' + w + '?'], ['I am getting ' + w + '.', 'I am not getting ' + w + '.', 'Are you getting ' + w + '?'], ['I was ' + w + '.', 'I was not ' + w + '.', 'Were you ' + w + '?'], ['I will be ' + w + '.', "I won't be " + w + '.', 'Will you be ' + w + '?']][ti][kind];
+    lines.push(['Szkielet', A]);
+    if (ti === 1) lines.push(['Uwaga', '„get + przymiotnik” znaczy „stawać się”. Jeśli to nie pasuje, kliknij „nie dotyczy”.']);
+  } else if (cls === 'noun') {
+    title = 'Rzeczownik: wplatasz go w zdanie z czasownikiem (np. think about)';
+    var N = [['I think about the ' + w + ' every day.', "I don't think about the " + w + '.', 'Do you think about the ' + w + '?'], ['I am thinking about the ' + w + '.', 'I am not thinking about the ' + w + '.', 'Are you thinking about the ' + w + '?'], ['I thought about the ' + w + '.', "I didn't think about the " + w + '.', 'Did you think about the ' + w + '?'], ['I will think about the ' + w + '.', "I won't think about the " + w + '.', 'Will you think about the ' + w + '?']][ti][kind];
+    lines.push(['Szkielet', N], ['Możesz zmienić', '„think about” na inny czasownik, który pasuje do tego rzeczownika (have, need, use, see…).']);
+  } else if (cls === 'adv') {
+    var info = SEN_ADV_INFO[lw] || ['przysłówek', {}], ex = info[1], fits = Object.keys(ex).map(Number);
+    title = 'Przysłówek: ' + info[0];
+    lines.push(['Pasuje do czasów', fits.map(function (x) { return TN[x]; }).join(', ') || 'zwykle w zdaniu w czasie, który ma sens']);
+    if (ex[ti]) lines.push(['Przykład', ex[ti]], ['Przeczenie / pytanie', 'zrób je z tego zdania: ' + (ti === 0 ? "don't / Do you…" : ti === 1 ? 'am not / Are you…' : ti === 2 ? "didn't / Did you…" : "won't / Will you…")]);
+    else { na = true; lines.push(['Ten czas', 'ze słowem „' + w + '” zwykle nie pasuje. Kliknij „nie dotyczy” albo ułóż zdanie, które ma sens.']); }
+  } else if (cls === 'conn') {
+    title = 'Spójnik: łączy dwa zdania';
+    lines.push(['Przykład', SEN_CONN_INFO[lw]], ['Twoje zdanie', 'zbuduj w ' + TN[ti] + ' co najmniej jedną z dwóch części.']);
+  } else if (cls === 'time') {
+    title = 'Dzień lub miesiąc: wstaw do zdania z czasem';
+    var mon = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'].indexOf(lw) !== -1, prep = mon ? 'in' : 'on';
+    lines.push(['Przykład', ['I work ' + prep + ' ' + w + '.', 'I am working ' + prep + ' ' + w + '.', 'I worked ' + prep + ' ' + w + '.', 'I will work ' + prep + ' ' + w + '.'][ti]], ['Uwaga', mon ? 'przy miesiącu używamy „in”.' : 'przy dniu tygodnia używamy „on”.']);
+  } else if (cls === 'phrase') {
+    title = 'Wyrażenie: wstaw je w zdanie w odpowiednim czasie';
+    lines.push(['Pomysł', ['"' + w + '", I work there.', '"' + w + '", I am working there.', '"' + w + '", I worked there.', '"' + w + '", I will work there.'][ti].replace(/"/g, '')], ['Uwaga', 'wyrażenie ma stałą formę, zmienia się reszta zdania. Jeśli nie pasuje, kliknij „nie dotyczy”.']);
+  } else {
+    title = 'Wpleć słowo w zdanie w czasie ' + TN[ti];
+    lines.push(['Wskazówka', 'jeśli nie da się ułożyć sensownego zdania, kliknij „nie dotyczy” albo ukryj słowo.']);
+  }
+  return { title: title, lines: lines, na: na };
+}
+
 // sprawdzacz zdań oparty na regułach: czasy, szyk, formy czasownika, typowe błędy
 var SEN_PAST_SET = (function () {
   var set = {}; Object.keys(SEN_IRREG).forEach(function (k) { set[SEN_IRREG[k]] = k; });
@@ -7451,7 +7552,7 @@ function senBaseOk(t, name) {
 
 function senCheck(text, ti, kind, word) {
   var raw = (text || '').trim();
-  if (!raw) return null;
+  if (!raw || raw === '—') return null;
   var issues = [], tk = senTokens(raw), first = tk[0] || '';
   var P = function (m) { if (issues.indexOf(m) === -1) issues.push(m); };
   var has = function (w) { return tk.indexOf(w) !== -1; };
@@ -7459,7 +7560,6 @@ function senCheck(text, ti, kind, word) {
   var low = raw.toLowerCase();
   // --- sprawy ogólne ---
   if (firstW && low.indexOf(stem) === -1 && !(SEN_IRREG[firstW] && low.indexOf(SEN_IRREG[firstW]) !== -1)) P('Nie widzę słowa „' + word + '” w zdaniu.');
-  if (!/^[A-Z]/.test(raw)) P('Zdanie zaczynamy wielką literą.');
   if (/(^|\s)i(\s|'|$)/.test(raw)) P('Zaimek „I” (ja) zawsze piszemy wielką literą.');
   raw.toLowerCase().split(/[^a-z']+/).forEach(function (w) { if (SEN_NO_APOS[w]) P('Brakuje apostrofu: „' + SEN_NO_APOS[w] + '”.'); });
   if (/\ba\s+[aeiou]/i.test(raw) && !/\ba\s+(uni|use|one|euro)/i.test(raw)) P('Przed samogłoską używamy „an”, np. „an apple”.');
@@ -7556,7 +7656,6 @@ function senAutoFix(text, kind) {
   if (!t) return t;
   t = t.replace(/\bi\b(?!')/g, 'I').replace(/\bi'(m|ll|ve|d)\b/gi, "I'$1");
   Object.keys(SEN_NO_APOS).forEach(function (k) { t = t.replace(new RegExp('\\b' + k + '\\b', 'gi'), function (m) { return m.charAt(0) === m.charAt(0).toUpperCase() && SEN_NO_APOS[k].charAt(0) !== 'I' ? SEN_NO_APOS[k].charAt(0).toUpperCase() + SEN_NO_APOS[k].slice(1) : SEN_NO_APOS[k]; }); });
-  t = t.charAt(0).toUpperCase() + t.slice(1);
   if (kind === 2) { if (!/[?]$/.test(t)) t = t.replace(/[.!]+$/, '') + '?'; } 
   return t;
 }
@@ -7595,6 +7694,7 @@ var EngSentences = function EngSentences(props) {
   var wOpen = React.useState(null), openWord = wOpen[0], setOpenWord = wOpen[1];
   var fs = React.useState('todo'), filter = fs[0], setFilter = fs[1];
   var hb = React.useState(null), hintKey = hb[0], setHintKey = hb[1];
+  var sh = React.useState(false), showHard = sh[0], setShowHard = sh[1];
   var qs = React.useState(''), query = qs[0], setQuery = qs[1];
   var save = function (next) { setData(next); props.onChange(next); };
   React.useEffect(function () {
@@ -7621,14 +7721,14 @@ var EngSentences = function EngSentences(props) {
   var hiddenWord = {};
   words.forEach(function (s) { if (secHidden(s)) (s.words || []).forEach(function (w) { hiddenWord[w.id] = true; }); });
   var stateOf = function (w) { return hiddenWord[w.id] ? 'skip' : status(byId[w.id]); };
-  var all = [];
-  words.forEach(function (s) { (s.words || []).forEach(function (w) { if (norm(w.en)) all.push(w); }); });
+  var hardCount = 0, all = [];
+  words.forEach(function (s) { (s.words || []).forEach(function (w) { if (!norm(w.en)) return; if (!showHard && senTooHard(w.en, s.name)) { hardCount++; return; } all.push(w); }); });
   var totals = { todo: 0, done: 0, skip: 0 };
   all.forEach(function (w) { totals[stateOf(w)]++; });
   var q = norm(query);
   var muted = { color: 'var(--muted)', fontSize: 12 };
 
-  var renderWord = function (w) {
+  var renderWord = function (w, secName) {
     var e = byId[w.id], open = openWord === w.id;
     return h('div', { key: w.id, className: 'card', style: { marginBottom: 8, padding: 12 } },
       h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }, onClick: function () { setOpenWord(open ? null : w.id); } },
@@ -7653,14 +7753,18 @@ var EngSentences = function EngSentences(props) {
                     style: { width: '100%', boxSizing: 'border-box', fontSize: 14, padding: '8px 40px 8px 12px', resize: 'vertical', fontFamily: 'Outfit,sans-serif' }
                   }),
                   h('button', { type: 'button', 'aria-label': 'Podpowiedź', onClick: function () { setHintKey(open ? null : hk); }, style: { position: 'absolute', top: 6, right: 6, background: open ? 'rgba(250,204,21,.2)' : 'none', border: 'none', borderRadius: 8, fontSize: 18, cursor: 'pointer', padding: '2px 6px' } }, '💡')),
-                open && h('div', { style: { fontSize: 13, background: 'var(--surface3)', borderRadius: 8, padding: '8px 12px', marginTop: 4, lineHeight: 1.6 } },
-                  h('div', null, h('b', null, 'Schemat: '), hint.rule),
-                  h('div', null, h('b', null, 'Przykład: '), hint.example),
-                  h('div', { style: { color: 'var(--muted)', fontSize: 12, marginTop: 6 } }, 'Rzeczownik lub przymiotnik (np. cinema, worried) nie ma własnego czasu. Użyj go w zdaniu z czasownikiem, np. „I am visiting the museum.” albo „I was worried.”, a jeśli nie da się ułożyć sensownego zdania, ukryj to słowo.')),
+                open && (function () {
+                  var g = senGuide(w.en, secName, ti, i);
+                  return h('div', { style: { fontSize: 13, background: 'var(--surface3)', borderRadius: 8, padding: '10px 12px', marginTop: 4, lineHeight: 1.6 } },
+                    h('div', { style: { fontWeight: 700, marginBottom: 4 } }, g.title),
+                    g.lines.map(function (l, k) { return h('div', { key: k }, h('b', null, l[0] + ': '), l[1]); }),
+                    h('div', { style: { color: 'var(--muted)', fontSize: 11, marginTop: 6 } }, 'Schemat czasu: ' + senHint(ti, i).rule + ' (np. ' + senHint(ti, i).example + ')'),
+                    h('button', { type: 'button', onClick: function () { setText(w, key, i, '—'); setHintKey(null); }, style: { marginTop: 8, fontSize: 12, padding: '4px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'none', color: 'var(--text)', cursor: 'pointer' } }, '— nie dotyczy (zalicz to pole)'));
+                })(),
                 h(PolFinder, { text: val, onChange: function (v) { setText(w, key, i, v); } }),
                 probs && h('div', { style: { fontSize: 12, marginTop: 4 } },
                   probs.length ? probs.map(function (m, k) { return h('div', { key: k, style: { color: '#fbbf24', marginBottom: 2 } }, '⚠ ' + m); }) : h('div', { style: { color: '#4ade80' } }, '✓ Zgadza się ze schematem (czas, szyk i formy czasownika).'),
-                  senAutoFix(val, i) !== val.trim() && h('button', { type: 'button', onClick: function () { setText(w, key, i, senAutoFix(val, i)); }, style: { marginTop: 4, fontSize: 12, padding: '4px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface3)', color: 'var(--text)', cursor: 'pointer' } }, '✨ Popraw wielkość liter, apostrofy i znaki na końcu')));
+                  val.trim() !== '—' && senAutoFix(val, i) !== val.trim() && h('button', { type: 'button', onClick: function () { setText(w, key, i, senAutoFix(val, i)); }, style: { marginTop: 4, fontSize: 12, padding: '4px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface3)', color: 'var(--text)', cursor: 'pointer' } }, '✨ Popraw wielkość liter, apostrofy i znaki na końcu')));
             }));
         })));
   };
@@ -7673,9 +7777,11 @@ var EngSentences = function EngSentences(props) {
         return h('button', { key: f[0], className: 'btn ' + (filter === f[0] ? 'btn-primary' : 'btn-ghost'), style: { fontSize: 12 }, onClick: function () { setFilter(f[0]); setOpenWord(null); } }, f[1] + ' ' + totals[f[0]]);
       })),
     !all.length && h('p', { style: muted }, 'Dodaj słowa w zakładce Słowa, pojawią się tutaj.'),
+    (hardCount > 0 || showHard) && h('div', { style: { fontSize: 12, color: 'var(--muted)', marginBottom: 12 } }, showHard ? 'Pokazuję też trudne słowa. ' : 'Pominąłem ' + hardCount + ' słów, z których trudno ułożyć zdania (przyimki, spójniki, dni, miesiące, zwroty…). ', h('a', { href: '#', onClick: function (ev) { ev.preventDefault(); setShowHard(!showHard); }, style: { color: 'var(--eng)' } }, showHard ? 'ukryj je' : 'pokaż')),
     words.map(function (s) {
       var list = (s.words || []).filter(function (w) {
         if (!norm(w.en)) return false;
+        if (!showHard && senTooHard(w.en, s.name)) return false;
         if (q) return (stateOf(w) === 'skip') === (filter === 'skip') && norm(w.en + ' ' + w.pl).indexOf(q) !== -1;
         return w.id === openWord || stateOf(w) === filter;
       });
@@ -7687,7 +7793,7 @@ var EngSentences = function EngSentences(props) {
           h('span', { className: 'pill', style: { fontSize: 11 } }, list.length),
           h('button', { className: 'btn btn-ghost', style: { fontSize: 11, padding: '4px 8px' }, onClick: function (ev) { ev.stopPropagation(); patch(secKey(s), { skip: !secHidden(s) }); setOpenWord(null); } }, secHidden(s) ? 'Przywróć dział' : 'Ukryj dział'),
           h('span', { style: muted }, open ? '▲' : '▼')),
-        open && h('div', { style: { marginTop: 12 } }, list.map(renderWord)));
+        open && h('div', { style: { marginTop: 12 } }, list.map(function (w) { return renderWord(w, s.name); })));
     }),
     data.some(function (e) { return e.items; }) && h('div', { className: 'card' },
       h('div', { style: { fontWeight: 600, marginBottom: 8 } }, 'Dawne zdania do słów spoza słownika'),
