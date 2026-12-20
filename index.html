@@ -13959,26 +13959,6 @@ var TrackerView = function TrackerView(props) {
       h('div', { style: { fontSize: 10, color: 'var(--muted)', marginTop: 8 } }, 'D1 / D2 = średnia ocena z kategorii w Dzienniku 1 / 2 (zielone = dzień udany).'))),
     h('div', { style: { marginBottom: 12 } }, chips([[7, '7 dni'], [30, '30 dni'], [90, '90 dni']], period, setPeriod)),
     card('📊 Czas w zakładkach — ostatnie ' + period + ' dni', h('div', null, stackedSvg(), h('div', { style: { fontSize: 12, color: 'var(--muted)', margin: '8px 0 0' } }, 'Razem: ' + trkFmt(totalPer) + ' · w tym nauka (mat + pol + ang): ' + trkFmt(studyPer)), distBars)),
-    card('📈 Wyniki z dzienników — średnia ocena dnia (0–10)', h('div', null,
-      !diary.loaded ? h('div', { style: { color: 'var(--muted)', fontSize: 13 } }, '⏳ Wczytywanie…') : (both.length ? lineSvg() : h('div', { style: { color: 'var(--muted)', fontSize: 13, padding: '20px 0', textAlign: 'center' } }, 'Brak wpisów w dziennikach w tym okresie.')),
-      h('div', { style: { display: 'flex', gap: 14, fontSize: 11, color: 'var(--muted)', margin: '8px 0 10px' } },
-        h('span', null, h('span', { style: { color: '#3b82f6' } }, '●'), ' Dziennik 1'), h('span', null, h('span', { style: { color: '#a855f7' } }, '●'), ' Dziennik 2')),
-      h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 8 } },
-        h('div', { style: { background: 'var(--surface2)', borderRadius: 10, padding: '8px 10px', fontSize: 12 } }, h('div', { style: { color: 'var(--muted)', fontSize: 10 } }, 'Średnia D1'), a1 != null ? a1.toFixed(2) : '—', n1 ? h('span', { style: { color: 'var(--muted)', fontSize: 10 } }, '  · udane ' + ok1 + '/' + n1) : null),
-        h('div', { style: { background: 'var(--surface2)', borderRadius: 10, padding: '8px 10px', fontSize: 12 } }, h('div', { style: { color: 'var(--muted)', fontSize: 10 } }, 'Średnia D2'), a2 != null ? a2.toFixed(2) : '—', n2 ? h('span', { style: { color: 'var(--muted)', fontSize: 10 } }, '  · udane ' + ok2 + '/' + n2) : null),
-        best && h('div', { style: { background: 'var(--surface2)', borderRadius: 10, padding: '8px 10px', fontSize: 12 } }, h('div', { style: { color: 'var(--muted)', fontSize: 10 } }, 'Najlepszy dzień'), best.date.getDate() + '.' + (best.date.getMonth() + 1))),
-      insight && h('div', { style: { marginTop: 10, fontSize: 12, color: 'var(--gold)', lineHeight: 1.5 } }, '💡 ' + insight))),
-    card('🧩 Kategorie — średnia ocena (od najsłabszej)', h('div', null,
-      h('div', { style: { marginBottom: 10 } }, chips([['d1', 'Dziennik 1'], ['d2', 'Dziennik 2']], catSet, setCatSet)),
-      catRows.length === 0 ? h('div', { style: { color: 'var(--muted)', fontSize: 13 } }, 'Brak danych w tym okresie.') :
-        h('div', { style: { display: 'flex', flexDirection: 'column', gap: 7 } }, catRows.map(function (r) {
-          var col = r.v >= 8 ? 'var(--green)' : r.v >= 5 ? 'var(--gold)' : 'var(--math)';
-          return h('div', { key: r.k, style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12 } },
-            h('div', { style: { width: 90, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, labelOf(r.k)),
-            h('div', { style: { flex: 1, height: 8, background: 'var(--surface3)', borderRadius: 4 } }, h('div', { style: { height: 8, width: (r.v * 10) + '%', background: col, borderRadius: 4 } })),
-            h('div', { style: { width: 34, textAlign: 'right', fontFamily: 'JetBrains Mono', color: col } }, r.v.toFixed(1)));
-        })))),
-    ansCard,
     card('🟩 Plan: ' + PLAN_DAYS + ' dni nauki', h('div', null,
       h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8, flexWrap: 'wrap', gap: 6 } },
         h('span', { style: { fontFamily: 'JetBrains Mono', fontSize: 22, fontWeight: 700 } }, planDone + ' / ' + PLAN_DAYS),
@@ -14378,9 +14358,11 @@ function tygSaveCats(next) {
   tygEmit();
 }
 function tygWeek(key) { try { var s = localStorage.getItem(key); if (s) return JSON.parse(s) || {}; } catch (e) {} return {}; }
+var tygTimers = {};
 function tygSaveWeek(key, data) {
   try { localStorage.setItem(key, JSON.stringify(data)); } catch (e) {}
-  supabase.from('diary_entries').upsert({ id: key, data: data }).then(function () { notifyDiaryChanged(); }, function () {});
+  clearTimeout(tygTimers[key]);
+  tygTimers[key] = setTimeout(function () { supabase.from('diary_entries').upsert({ id: key, data: data }).then(function () { notifyDiaryChanged(); }, function () {}); }, 500);
   tygEmit();
 }
 function tygDay(week, name) { var d = (week && week[name]) || {}; return { scores: d.scores || {}, tasks: d.tasks || ['', '', '', ''] }; }
@@ -14428,14 +14410,18 @@ var TygCatEditor = function TygCatEditor(props) {
 
 // Dziennik: dzisiejszy dzień, tylko odhaczanie
 var DziennikDnia = function DziennikDnia() {
-  var h = React.createElement, now = new Date(), idx = (now.getDay() + 6) % 7, dayName = DIARY_DAYS_FULL[idx];
-  var wk = getDiaryKey(getWeekStart(0)), T = useTyg(wk), cats = T.cats, week = T.week;
+  var h = React.createElement, now = new Date();
+  var o1 = React.useState(0), dOff = o1[0], setDOff = o1[1];
+  var selDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dOff), idx = (selDate.getDay() + 6) % 7, dayName = DIARY_DAYS_FULL[idx], isFuture = dOff > 0;
+  var wk = getDiaryKey(trkMondayOf(selDate)), T = useTyg(wk), cats = T.cats, week = T.week;
+  var dateLabel = selDate.getDate() + '.' + ('0' + (selDate.getMonth() + 1)).slice(-2) + (dOff === 0 ? ' · dziś' : dOff === 1 ? ' · jutro' : dOff === -1 ? ' · wczoraj' : '');
   var e0 = React.useState(false), edit = e0[0], setEdit = e0[1];
   var s0 = React.useState({ streak: 0, total: 0 }), stats = s0[0], setStats = s0[1];
   var weekRef = React.useRef(week); weekRef.current = week;
   var pass = tygPass(), day = tygDay(week, dayName), max = cats.length * 10, pts = tygPts(week, dayName, cats);
   var fm = React.useState(fxMode()), mode = fm[0], setMode = fm[1];
   function toggle(id) {
+    if (isFuture) return;
     var before = tygPts(weekRef.current, dayName, cats), next = tygToggle(weekRef.current, dayName, id), after = tygPts(next, dayName, cats);
     weekRef.current = next; T.setWeek(next); tygSaveWeek(wk, next); setTimeout(compute, 400);
     if (after > before) {
@@ -14466,13 +14452,16 @@ var DziennikDnia = function DziennikDnia() {
   var open = cats.filter(function (c) { return day.scores[c.id] !== 10; }), done = cats.filter(function (c) { return day.scores[c.id] === 10; });
   var row = function (c, isDone) {
     var col = (TYG_GROUPS[c.group] || TYG_GROUPS.ogol).color;
-    return h('button', { key: c.id, type: 'button', onClick: function () { toggle(c.id); }, style: { display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', padding: '11px 14px', marginBottom: 6, borderRadius: 12, cursor: 'pointer', color: 'var(--text)', fontSize: 15, fontWeight: 600, border: '1px solid var(--border)', borderLeft: '5px solid ' + col, background: isDone ? 'rgba(34,197,94,.1)' : 'var(--surface2)', opacity: isDone ? .75 : 1 } },
+    return h('button', { key: c.id, type: 'button', onClick: function () { toggle(c.id); }, style: { display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', padding: '11px 14px', marginBottom: 6, borderRadius: 12, cursor: 'pointer', color: 'var(--text)', fontSize: 15, fontWeight: 600, border: '1px solid var(--border)', borderLeft: '5px solid ' + col, background: isDone ? 'rgba(34,197,94,.1)' : 'var(--surface2)', opacity: isFuture ? .5 : isDone ? .75 : 1 } },
       h('span', { style: { fontSize: 18 } }, isDone ? '✅' : '⬜'), h('span', { style: { textDecoration: isDone ? 'line-through' : 'none' } }, c.label));
   };
   var BADGES = [['🔥', '3 dni serii', stats.streak >= 3], ['🔥', '7 dni', stats.streak >= 7], ['🔥', '14 dni', stats.streak >= 14], ['🏆', '30 dni', stats.streak >= 30], ['✅', 'Pełny dzień', max > 0 && done.length === cats.length], ['💯', '100 odhaczeń', stats.total >= 100], ['🌟', '300 odhaczeń', stats.total >= 300]];
   return h('div', { className: 'card', style: { marginBottom: 20 } },
     h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
-      h('h3', { style: { fontFamily: 'Syne', fontSize: 18, flex: 1, margin: 0 } }, '☑️ Dziennik · ' + dayName),
+      h('button', { className: 'btn btn-ghost', style: { fontSize: 16, padding: '4px 12px' }, 'aria-label': 'Poprzedni dzień', onClick: function () { setDOff(dOff - 1); } }, '←'),
+      h('h3', { style: { fontFamily: 'Syne', fontSize: 17, flex: 1, margin: 0, textAlign: 'center', minWidth: 140 } }, '☑️ ' + dayName + ' ' + dateLabel),
+      h('button', { className: 'btn btn-ghost', style: { fontSize: 16, padding: '4px 12px' }, disabled: dOff >= 30, 'aria-label': 'Następny dzień', onClick: function () { setDOff(dOff + 1); } }, '→'),
+      dOff !== 0 && h('button', { className: 'btn btn-primary', style: { fontSize: 12 }, onClick: function () { setDOff(0); } }, 'Dziś'),
       h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, title: 'Efekty i dźwięk', onClick: function () { var m = mode === 'all' ? 'quiet' : mode === 'quiet' ? 'off' : 'all'; fxSetMode(m); setMode(m); } }, mode === 'all' ? '🔔 efekty + dźwięk' : mode === 'quiet' ? '🔕 efekty bez dźwięku' : '🚫 bez efektów'),
       h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { setEdit(!edit); } }, edit ? 'Gotowe' : '✏️ Kategorie')),
     h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: 13, color: 'var(--muted)', marginBottom: 6 } },
@@ -14481,16 +14470,98 @@ var DziennikDnia = function DziennikDnia() {
       h('div', { style: { height: 8, width: Math.min(100, max ? pts / max * 100 : 0) + '%', background: pts >= pass ? '#22c55e' : 'var(--eng)', borderRadius: 4, transition: 'width .3s' } }),
       max > 0 && h('div', { style: { position: 'absolute', top: -2, left: pass / max * 100 + '%', width: 2, height: 12, background: 'var(--text)', opacity: .6 } })),
     edit && h(TygCatEditor, { cats: cats }),
+    isFuture && h('div', { style: { fontSize: 12, color: 'var(--muted)', margin: '0 0 8px' } }, 'Ten dzień jeszcze nie nadszedł: możesz zaplanować zadania poniżej, odhaczać kategorie będzie można w tym dniu.'),
     !edit && open.length > 0 && h('div', { style: { fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 6 } }, 'Do zrobienia (' + open.length + ')'),
     !edit && open.map(function (c) { return row(c, false); }),
     !edit && open.length === 0 && cats.length > 0 && h('div', { style: { color: '#22c55e', fontWeight: 700, margin: '8px 0 12px' } }, '🎉 Wszystko zrobione na dziś!'),
     !edit && done.length > 0 && h('div', { style: { fontSize: 12, color: '#22c55e', fontWeight: 700, margin: '14px 0 6px' } }, '✅ Zrealizowane: ' + done.length + ' z ' + cats.length + (open.length ? ' · zostało już tylko ' + open.length : '')),
     !edit && done.map(function (c) { return row(c, true); }),
     h('div', { style: { marginTop: 14 } },
-      h('div', { style: { fontSize: 12, color: 'var(--muted)', marginBottom: 6, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em' } }, 'Co zrobić dziś (3 rzeczy)'),
+      h('div', { style: { fontSize: 12, color: 'var(--muted)', marginBottom: 6, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em' } }, dOff === 0 ? 'Co zrobić dziś (3 rzeczy)' : 'Plan na ' + dayName + ' (3 rzeczy)'),
       [0, 1, 2].map(function (i) { return h('input', { key: i, value: day.tasks[i] || '', placeholder: (i + 1) + '.', onChange: function (e) { setTask(i, e.target.value); }, style: { width: '100%', boxSizing: 'border-box', marginBottom: 6 } }); })),
     h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 } },
       FX_ACH.map(function (a) { var on = !!fxUnlocked()[a[0]]; return h('span', { key: a[0], title: a[2], style: { fontSize: 12, padding: '4px 10px', borderRadius: 20, border: '1px solid ' + (on ? '#fbbf24' : 'var(--border)'), background: on ? 'rgba(251,191,36,.15)' : 'transparent', color: on ? 'var(--text)' : 'var(--muted)', opacity: on ? 1 : .5 } }, (on ? a[1] : '🔒') + ' ' + a[2]); })));
+};
+
+// wykres i wnioski pod Tygodnikiem
+var TygWykres = function TygWykres(props) {
+  var h = React.createElement, GK = Object.keys(TYG_GROUPS);
+  var r0 = React.useState(28), range = r0[0], setRange = r0[1];
+  var d0 = React.useState({}), remote = d0[0], setRemote = d0[1];
+  var t0 = React.useState(0), tick = t0[0], setTick = t0[1];
+  var weeks = Math.ceil((range + 6) / 7) + 1;
+  React.useEffect(function () {
+    var keys = []; for (var o = 0; o > -weeks; o--) keys.push(getDiaryKey(getWeekStart(o)));
+    supabase.from('diary_entries').select('id,data').in('id', keys).then(function (res) { var m = {}; (res.data || []).forEach(function (x) { m[x.id] = x.data; }); setRemote(m); }, function () {});
+  }, [weeks]);
+  React.useEffect(function () { var on = function () { setTick(function (x) { return x + 1; }); }; window.addEventListener('tyg-changed', on); return function () { window.removeEventListener('tyg-changed', on); }; }, []);
+  var cats = tygCats(), pass = tygPass(), max = cats.length * 10, tl = (props.tracker && props.tracker.timeLog) || {};
+  var today = new Date(); today.setHours(0, 0, 0, 0);
+  var days = [];
+  for (var i = range - 1; i >= 0; i--) {
+    var d = new Date(today); d.setDate(today.getDate() - i);
+    var key = getDiaryKey(trkMondayOf(d)), name = DIARY_DAYS_FULL[(d.getDay() + 6) % 7];
+    var wk = tygWeek(key); if (!Object.keys(wk).length) wk = remote[key] || {};
+    var sc = tygDay(wk, name).scores, g = {}, got = 0;
+    GK.forEach(function (k) { g[k] = 0; });
+    cats.forEach(function (c) { if (sc[c.id] === 10) { g[c.group] = (g[c.group] || 0) + 10; got += 10; } });
+    days.push({ date: d, name: name, g: g, pts: got, ok: got >= pass, wk: wk, study: trkDaySecs(tl, trkDayKey(d)).study / 60 });
+  }
+  var active = days.filter(function (x) { return x.pts > 0; }), sum = function (a) { return a.reduce(function (s, x) { return s + x; }, 0); };
+  var avg = function (a) { return a.length ? sum(a) / a.length : 0; };
+  var last7 = days.slice(-7).map(function (x) { return x.pts; }), prev7 = days.slice(-14, -7).map(function (x) { return x.pts; });
+  var trend = prev7.length === 7 ? avg(last7) - avg(prev7) : null;
+  var okDays = days.filter(function (x) { return x.ok; }).length;
+  // wykonanie według grup i kategorii
+  var gDone = {}, gPoss = {}, cDone = {};
+  GK.forEach(function (k) { gDone[k] = 0; gPoss[k] = 0; });
+  days.forEach(function (x) { var sc = tygDay(x.wk, x.name).scores; cats.forEach(function (c) { gPoss[c.group] = (gPoss[c.group] || 0) + 1; if (sc[c.id] === 10) { gDone[c.group] = (gDone[c.group] || 0) + 1; cDone[c.id] = (cDone[c.id] || 0) + 1; } }); });
+  var gPct = GK.filter(function (k) { return gPoss[k] > 0; }).map(function (k) { return { k: k, pct: Math.round(gDone[k] / gPoss[k] * 100) }; });
+  var cPct = cats.map(function (c) { return { c: c, pct: Math.round((cDone[c.id] || 0) / days.length * 100) }; }).sort(function (a, b) { return a.pct - b.pct; });
+  var wd = [0, 0, 0, 0, 0, 0, 0], wdN = [0, 0, 0, 0, 0, 0, 0];
+  days.forEach(function (x) { var k = (x.date.getDay() + 6) % 7; wd[k] += x.pts; wdN[k]++; });
+  var wdAvg = wd.map(function (v, k) { return wdN[k] ? v / wdN[k] : 0; }), DN = ['w poniedziałek', 'we wtorek', 'w środę', 'w czwartek', 'w piątek', 'w sobotę', 'w niedzielę'];
+  var bestWd = wdAvg.indexOf(Math.max.apply(null, wdAvg)), worstWd = wdAvg.indexOf(Math.min.apply(null, wdAvg));
+  var ins = [];
+  if (active.length >= 3) {
+    if (trend !== null) ins.push((trend >= 5 ? '📈 Ostatnie 7 dni: średnio o ' + Math.round(trend) + ' pkt więcej niż tydzień wcześniej.' : trend <= -5 ? '📉 Ostatnie 7 dni: średnio o ' + Math.round(-trend) + ' pkt mniej niż tydzień wcześniej.' : '➡️ Ostatnie 7 dni mniej więcej tak samo jak tydzień wcześniej.'));
+    if (gPct.length > 1) { var sg = gPct.slice().sort(function (a, b) { return a.pct - b.pct; }); ins.push('💪 Najmocniej: ' + TYG_GROUPS[sg[sg.length - 1].k].label + ' (' + sg[sg.length - 1].pct + '%). 🎯 Najsłabiej: ' + TYG_GROUPS[sg[0].k].label + ' (' + sg[0].pct + '%).'); }
+    if (range >= 28 && wdN[bestWd] >= 3) ins.push('🗓️ Najlepiej idzie Ci ' + DN[bestWd] + ' (średnio ' + Math.round(wdAvg[bestWd]) + ' pkt), najsłabiej ' + DN[worstWd] + ' (' + Math.round(wdAvg[worstWd]) + ' pkt).');
+    var skipped = cPct.slice(0, 3).filter(function (x) { return x.pct < 40; });
+    if (skipped.length) ins.push('⏭️ Najczęściej pomijane: ' + skipped.map(function (x) { return x.c.label + ' (' + x.pct + '%)'; }).join(', ') + '.');
+    var studyD = days.filter(function (x) { return x.study >= 30; }), restD = days.filter(function (x) { return x.study < 30 && x.date < today; });
+    if (studyD.length >= 3 && restD.length >= 3) ins.push('⏱️ W dni z nauką w apce ≥ 30 min dziennik: średnio ' + Math.round(avg(studyD.map(function (x) { return x.pts; }))) + ' pkt, w pozostałe ' + Math.round(avg(restD.map(function (x) { return x.pts; }))) + ' pkt.');
+  } else ins.push('Wypełniaj Dziennik przez kilka dni, a pojawią się tu wnioski.');
+  // wykres słupkowy (stos po grupach) + linia minut nauki
+  var W = 700, H = 200, L = 30, B = 24, T = 10, bw = (W - L) / days.length, maxStudy = Math.max(60, Math.max.apply(null, days.map(function (x) { return x.study; })));
+  var y = function (v) { return T + (H - T - B) * (1 - v / Math.max(max, 1)); };
+  var bars = [], line = [], lab = [];
+  days.forEach(function (x, k) {
+    var cx = L + k * bw, top = 0;
+    GK.forEach(function (gk) { var v = x.g[gk] || 0; if (!v) return; bars.push(h('rect', { key: k + gk, x: cx + bw * .12, width: Math.max(1, bw * .76), y: y(top + v), height: y(top) - y(top + v), fill: TYG_GROUPS[gk].color, rx: 1 }, h('title', null, x.name + ' ' + x.date.getDate() + '.' + ('0' + (x.date.getMonth() + 1)).slice(-2) + ': ' + x.pts + ' pkt'))); top += v; });
+    line.push((cx + bw / 2) + ',' + (T + (H - T - B) * (1 - x.study / maxStudy)));
+    if (days.length <= 30 ? true : k % 7 === 0) lab.push(h('text', { key: 'l' + k, x: cx + bw / 2, y: H - 8, fontSize: 9, fill: 'var(--muted)', textAnchor: 'middle' }, days.length <= 30 ? x.date.getDate() : x.date.getDate() + '.' + (x.date.getMonth() + 1)));
+  });
+  var box = function (val, label, col) { return h('div', { style: { flex: '1 1 90px', background: 'var(--surface2)', borderRadius: 12, padding: '10px 8px', textAlign: 'center' } }, h('div', { style: { fontFamily: 'JetBrains Mono', fontSize: 20, fontWeight: 700, color: col || 'var(--text)' } }, val), h('div', { style: { fontSize: 11, color: 'var(--muted)' } }, label)); };
+  return h('div', { className: 'card', style: { marginBottom: 20 } },
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 12 } },
+      h('h3', { style: { fontFamily: 'Syne', fontSize: 18, flex: 1, margin: 0 } }, '📈 Postępy'),
+      [[14, '14 dni'], [28, '28 dni'], [84, '12 tyg.']].map(function (o) { return h('button', { key: o[0], className: 'btn ' + (range === o[0] ? 'btn-primary' : 'btn-ghost'), style: { fontSize: 12 }, onClick: function () { setRange(o[0]); } }, o[1]); })),
+    h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 } },
+      box(Math.round(avg(days.map(function (x) { return x.pts; }))), 'średnio pkt / dzień', 'var(--eng)'),
+      box(okDays + '/' + days.length, 'dni udanych (' + (days.length ? Math.round(okDays / days.length * 100) : 0) + '%)', '#22c55e'),
+      box(trend === null ? '—' : (trend > 0 ? '+' : '') + Math.round(trend), 'trend 7 dni (pkt)', trend === null ? 'var(--muted)' : trend >= 0 ? '#22c55e' : '#ef4444')),
+    h('svg', { viewBox: '0 0 ' + W + ' ' + H, style: { width: '100%', height: 'auto', display: 'block' } },
+      [0, .5, 1].map(function (f, k) { return h('g', { key: 'g' + k }, h('line', { x1: L, x2: W, y1: y(max * f), y2: y(max * f), stroke: 'var(--border)', strokeWidth: .5 }), h('text', { x: L - 4, y: y(max * f) + 3, fontSize: 9, fill: 'var(--muted)', textAnchor: 'end' }, Math.round(max * f))); }),
+      bars,
+      h('line', { x1: L, x2: W, y1: y(pass), y2: y(pass), stroke: '#fbbf24', strokeWidth: 1.2, strokeDasharray: '5 4' }),
+      h('polyline', { points: line.join(' '), fill: 'none', stroke: 'var(--text)', strokeWidth: 1.4, opacity: .55, strokeLinejoin: 'round' }),
+      lab),
+    h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 12, fontSize: 11, color: 'var(--muted)', margin: '6px 0 12px' } },
+      GK.map(function (k) { return h('span', { key: k }, h('span', { style: { display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: TYG_GROUPS[k].color, marginRight: 4 } }), TYG_GROUPS[k].label); }),
+      h('span', { style: { color: '#fbbf24' } }, '- - próg dnia udanego (' + pass + ')'), h('span', null, '— minuty nauki w apce')),
+    gPct.length > 0 && h('div', { style: { marginBottom: 12 } }, gPct.map(function (x) { return h('div', { key: x.k, style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, marginBottom: 4 } }, h('span', { style: { width: 90, color: TYG_GROUPS[x.k].color, fontWeight: 600 } }, TYG_GROUPS[x.k].label), h('div', { style: { flex: 1, height: 8, background: 'var(--surface3)', borderRadius: 4 } }, h('div', { style: { width: x.pct + '%', height: 8, background: TYG_GROUPS[x.k].color, borderRadius: 4 } })), h('span', { style: { width: 36, textAlign: 'right' } }, x.pct + '%')); })),
+    h('div', { style: { fontSize: 13, lineHeight: 1.7 } }, ins.map(function (t, k) { return h('div', { key: k }, t); })));
 };
 
 // Tygodnik: tydzień wypełnia się z Dziennika, komórki można też klikać
@@ -14503,6 +14574,7 @@ var Tygodnik = function Tygodnik() {
   var pass = tygPass(), max = cats.length * 10, weekRef = React.useRef(week); weekRef.current = week;
   var days = DIARY_DAYS_FULL.map(function (n, i) { var d = new Date(ws); d.setDate(d.getDate() + i); return { name: n, short: ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd'][i], date: d, future: d > now, today: d.getTime() === now.getTime() }; });
   function toggle(name, id) { var next = tygToggle(weekRef.current, name, id); weekRef.current = next; T.setWeek(next); tygSaveWeek(wk, next); }
+  function setPlan(name, i, v) { var cur = tygDay(weekRef.current, name), tasks = cur.tasks.slice(); tasks[i] = v; var next = Object.assign({}, weekRef.current); next[name] = Object.assign({}, weekRef.current[name] || {}, { scores: cur.scores, tasks: tasks }); weekRef.current = next; T.setWeek(next); tygSaveWeek(wk, next); }
   var totals = days.map(function (d) { return tygPts(week, d.name, cats); });
   var weekSum = totals.reduce(function (a, b) { return a + b; }, 0), okDays = days.filter(function (d, i) { return !d.future && totals[i] >= pass; }).length;
   var cell = { padding: '4px', textAlign: 'center', borderBottom: '1px solid var(--border)' };
@@ -14517,7 +14589,7 @@ var Tygodnik = function Tygodnik() {
     h('div', { style: { fontSize: 13, color: 'var(--muted)', marginBottom: 10 } }, 'Tydzień: ' + weekSum + ' / ' + max * 7 + ' pkt · udane dni: ' + okDays + ' / 7 (dzień udany od ' + pass + ' z ' + max + ' pkt)'),
     edit && h(TygCatEditor, { cats: cats }),
     h('div', { style: { overflowX: 'auto' } },
-      h('table', { style: { borderCollapse: 'collapse', width: '100%', minWidth: 420, fontSize: 13 } },
+      h('table', { style: { borderCollapse: 'collapse', width: '100%', minWidth: 640, fontSize: 13 } },
         h('thead', null, h('tr', null,
           h('th', { style: Object.assign({}, cell, { textAlign: 'left', position: 'sticky', left: 0, background: 'var(--surface)', zIndex: 1, minWidth: 110 }) }, ''),
           days.map(function (d) { return h('th', { key: d.name, style: Object.assign({}, cell, { color: d.today ? 'var(--eng)' : 'var(--muted)', fontWeight: d.today ? 800 : 600 }) }, d.short, h('div', { style: { fontSize: 10, fontWeight: 400 } }, d.date.getDate() + '.' + ('0' + (d.date.getMonth() + 1)).slice(-2))); }))),
@@ -14532,6 +14604,15 @@ var Tygodnik = function Tygodnik() {
                   return h('td', { key: d.name, style: cell }, h('button', { type: 'button', disabled: d.future, onClick: function () { toggle(d.name, c.id); }, style: { width: 30, height: 30, borderRadius: 8, border: '1px solid ' + (on ? TYG_GROUPS[g].color : 'var(--border)'), background: on ? TYG_GROUPS[g].color : 'transparent', color: '#fff', fontWeight: 800, cursor: d.future ? 'default' : 'pointer', opacity: d.future ? .25 : 1 } }, on ? '✓' : ''));
                 }));
             }));
+          }),
+          h('tr', { key: 'planh' }, h('td', { colSpan: 8, style: { padding: '12px 4px 2px', fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.05em' } }, 'Plan dnia (to samo co w Dzienniku)')),
+          [0, 1, 2].map(function (ti) {
+            return h('tr', { key: 'plan' + ti },
+              h('td', { style: Object.assign({}, cell, { textAlign: 'left', position: 'sticky', left: 0, background: 'var(--surface)', color: 'var(--muted)', paddingLeft: 8 }) }, (ti + 1) + '.'),
+              days.map(function (d) {
+                var tasks = tygDay(week, d.name).tasks;
+                return h('td', { key: d.name, style: cell }, h('input', { value: tasks[ti] || '', onChange: function (e) { setPlan(d.name, ti, e.target.value); }, style: { width: '100%', minWidth: 72, boxSizing: 'border-box', fontSize: 12, padding: '4px 6px' } }));
+              }));
           }),
           h('tr', { key: 'sum' },
             h('td', { style: Object.assign({}, cell, { textAlign: 'left', position: 'sticky', left: 0, background: 'var(--surface)', fontWeight: 800 }) }, 'Razem'),
@@ -17409,7 +17490,7 @@ function App() {
         chatData: state.chatData || { math: [], polish: [], english: [] },
         onUpdate: updateChatData
       })),
-      /*#__PURE__*/React.createElement('div', {style: hide('diary')}, React.createElement(DziennikDnia, null), React.createElement(Tygodnik, null), /*#__PURE__*/React.createElement(ShopView, null), React.createElement('button', {className: 'btn btn-ghost only-mobile', style: {width: '100%', marginTop: 16, padding: 14}, onClick: function () { setView('god'); window.scrollTo(0, 0); }}, '🕒 God')),
+      /*#__PURE__*/React.createElement('div', {style: hide('diary')}, React.createElement(DziennikDnia, null), React.createElement(Tygodnik, null), React.createElement(TygWykres, {tracker: state.tracker}), /*#__PURE__*/React.createElement(ShopView, null), React.createElement('button', {className: 'btn btn-ghost only-mobile', style: {width: '100%', marginTop: 16, padding: 14}, onClick: function () { setView('god'); window.scrollTo(0, 0); }}, '🕒 God')),
       React.createElement('div', {style: hide('ustna')}, React.createElement(OralView, {english: state.subjects.english, polish: state.subjects.polish, onUpdate: updateSubject})),
       /*#__PURE__*/React.createElement('div', {style: hide('god')}, /*#__PURE__*/React.createElement(GodView, null)),
       /*#__PURE__*/React.createElement('div', {style: hide('check')}, /*#__PURE__*/React.createElement(CheckView, null)),
