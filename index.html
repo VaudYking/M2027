@@ -17812,11 +17812,15 @@ function createAttachMenu(galleryInput, cameraInput, anchorEl) {
 var h=React.createElement,KEY='m2027_lock_v2',LSEEN='m2027_last_seen',FLAG='m2027_unlocked_flag',ATT='m2027_lock_att';
 var VIEWS=[['dashboard','Dashboard'],['math','Matematyka'],['polish','Polski'],['english','Angielski'],['tracker','Tracker'],['chat','Czat'],['diary','Dziennik'],['god','God'],['check','Check']];
 var GRACE=[[0,'Przy każdym otwarciu apki'],[1,'1 minuta'],[2,'2 minuty'],[5,'5 minut'],[10,'10 minut'],[15,'15 minut'],[30,'30 minut'],[60,'1 godzina'],[480,'8 godzin'],[1440,'1 dzień'],[10080,'7 dni'],[43200,'30 dni']];
-var DEF={enabled:false,salt:'',hash:'',pinLen:4,scope:'all',views:['diary','check'],graceMin:5,quietOn:false,quietFrom:'22:00',quietTo:'07:00'};
+var DEF={enabled:true,salt:'7265eaad2155be9d3da8e9aacb639a18',hash:'a17ee4f37df439556997a60149ecf3ab37c8405fd841ef71ce63069afd0379be',pinLen:4,scope:'selected',views:['diary','check'],graceMin:5,quietOn:false,quietFrom:'22:00',quietTo:'07:00',ts:1};
 var cfg=load(),mem=false,listeners=[],lastState=null,lastTouch=0;
 function load(){try{var s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)return Object.assign({},DEF,s);}catch(e){}return Object.assign({},DEF);}
 function emit(){listeners.forEach(function(f){f();});}
-function save(c){cfg=c;try{localStorage.setItem(KEY,JSON.stringify(c));}catch(e){}emit();}
+function save(c){c=Object.assign({},c,{ts:Date.now()});cfg=c;try{localStorage.setItem(KEY,JSON.stringify(c));}catch(e){}
+ try{supabase.from('diary2_cats').upsert({id:'pin_cfg',data:c}).then(function(){},function(){});}catch(e){}emit();}
+// jeden PIN na wszystkich urządzeniach: nowsza konfiguracja z Supabase wygrywa z lokalną
+function remoteLoad(){try{supabase.from('diary2_cats').select('data').eq('id','pin_cfg').single().then(function(r){var d=r&&r.data&&r.data.data;
+  if(d&&d.hash&&(d.ts||0)>(cfg.ts||0)){cfg=Object.assign({},DEF,d);try{localStorage.setItem(KEY,JSON.stringify(cfg));}catch(e){}lastState=unlocked();emit();}},function(){});}catch(e){}}
 function hex(b){return Array.from(new Uint8Array(b)).map(function(x){return x.toString(16).padStart(2,'0');}).join('');}
 function hash(pw,salt){var d=salt+'::'+pw;
  if(window.crypto&&crypto.subtle&&window.TextEncoder)return crypto.subtle.digest('SHA-256',new TextEncoder().encode(d)).then(hex);
@@ -17834,6 +17838,7 @@ function markUnlocked(){mem=true;try{if(cfg.graceMin>0){localStorage.setItem(FLA
 function lockNow(){mem=false;try{localStorage.removeItem(FLAG);}catch(e){}lastState=unlocked();emit();}
 function viewLocked(v){if(!cfg.enabled||unlocked())return false;return v==='lock'||cfg.scope==='all'||cfg.views.indexOf(v)!==-1;}
 window.M2027Lock={viewLocked:viewLocked};
+remoteLoad();document.addEventListener('visibilitychange',function(){if(!document.hidden)remoteLoad();});
 function att(){try{return JSON.parse(localStorage.getItem(ATT)||'{"n":0,"until":0}');}catch(e){return {n:0,until:0};}}
 function setAtt(a){try{localStorage.setItem(ATT,JSON.stringify(a));}catch(e){}}
 
