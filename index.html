@@ -14564,6 +14564,106 @@ var TygWykres = function TygWykres(props) {
     h('div', { style: { fontSize: 13, lineHeight: 1.7 } }, ins.map(function (t, k) { return h('div', { key: k }, t); })));
 };
 
+// ===== Kalendarz całoroczny z odliczaniem do wydarzeń =====
+var CAL_KEY = 'cal_events', CAL_COLORS = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7'];
+var CAL_MONTHS = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'];
+var CAL_MONTHS_GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
+var CAL_DEFAULTS = [
+  { id: 'cal_d1', date: '2027-04-30', title: 'Koniec zajęć klas maturalnych', color: '#f59e0b' },
+  { id: 'cal_d2', date: '2027-05-04', title: 'Matura: język polski', color: '#ef4444' },
+  { id: 'cal_d3', date: '2027-05-05', title: 'Matura: matematyka', color: '#ef4444' }];
+function calIso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function calParse(iso) { var p = (iso || '').split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+function calLoadLocal() { try { var s = localStorage.getItem(CAL_KEY); if (s) { var a = JSON.parse(s); if (Array.isArray(a)) return a; } } catch (e) {} return null; }
+var calTimer = null;
+function calSave(list) {
+  try { localStorage.setItem(CAL_KEY, JSON.stringify(list)); } catch (e) {}
+  clearTimeout(calTimer);
+  calTimer = setTimeout(function () { supabase.from('diary2_cats').upsert({ id: 'cal_events', data: list }).then(function () {}, function () {}); }, 500);
+}
+function calDaysTo(iso, today) { return Math.round((calParse(iso) - today) / 86400000); }
+function calPlural(n) { return n === 1 ? '1 dzień' : n + ' dni'; }
+
+var KalendarzRoczny = function KalendarzRoczny() {
+  var h = React.createElement, now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  var e0 = React.useState(function () { return calLoadLocal() || CAL_DEFAULTS; }), events = e0[0], setEvents = e0[1];
+  var y0 = React.useState(now.getFullYear()), year = y0[0], setYear = y0[1];
+  var s0 = React.useState(null), sel = s0[0], setSel = s0[1];
+  var t0 = React.useState(''), title = t0[0], setTitle = t0[1];
+  var n0 = React.useState(''), endIso = n0[0], setEndIso = n0[1];
+  var c0 = React.useState(CAL_COLORS[0]), color = c0[0], setColor = c0[1];
+  var a0 = React.useState(false), showAll = a0[0], setShowAll = a0[1];
+  React.useEffect(function () {
+    supabase.from('diary2_cats').select('data').eq('id', 'cal_events').single().then(function (r) {
+      if (r.data && Array.isArray(r.data.data)) { setEvents(r.data.data); try { localStorage.setItem(CAL_KEY, JSON.stringify(r.data.data)); } catch (e) {} }
+      else if (!calLoadLocal()) calSave(CAL_DEFAULTS);
+    }, function () {});
+  }, []);
+  function update(list) { setEvents(list); calSave(list); }
+  // mapa: dzień -> wydarzenia (także zakresy dat)
+  var byDay = {};
+  events.forEach(function (ev) {
+    var a = calParse(ev.date), b = ev.end ? calParse(ev.end) : a;
+    for (var d = new Date(a), guard = 0; d <= b && guard < 400; d.setDate(d.getDate() + 1), guard++) { var k = calIso(d); (byDay[k] = byDay[k] || []).push(ev); }
+  });
+  function addEvent() {
+    var t = title.trim(); if (!sel || !t) return;
+    var ev = { id: 'cal_' + Date.now(), date: sel, title: t, color: color };
+    if (endIso && endIso > sel) ev.end = endIso;
+    update(events.concat([ev])); setTitle(''); setEndIso('');
+  }
+  function month(m) {
+    var first = new Date(year, m, 1), lead = (first.getDay() + 6) % 7, dim = new Date(year, m + 1, 0).getDate(), cells = [];
+    for (var i = 0; i < lead; i++) cells.push(h('div', { key: 'e' + i }));
+    for (var d = 1; d <= dim; d++) {
+      (function (d) {
+        var iso = year + '-' + ('0' + (m + 1)).slice(-2) + '-' + ('0' + d).slice(-2), evs = byDay[iso] || [], isToday = iso === calIso(today), wk = ((lead + d - 1) % 7) >= 5, on = sel === iso, col = evs[0] && evs[0].color;
+        cells.push(h('button', { key: iso, type: 'button', title: evs.map(function (x) { return x.title; }).join(', '), onClick: function () { setSel(on ? null : iso); },
+          style: { aspectRatio: '1', border: on ? '2px solid var(--text)' : isToday ? '2px solid var(--eng)' : '1px solid transparent', borderRadius: 6, fontSize: 11, padding: 0, cursor: 'pointer', fontWeight: evs.length || isToday ? 800 : 500, position: 'relative',
+            background: col ? col : 'transparent', color: col ? '#fff' : wk ? 'var(--muted)' : 'var(--text)', opacity: !col && calParse(iso) < today ? .55 : 1 } },
+          d, evs.length > 1 ? h('span', { style: { position: 'absolute', right: 1, top: 0, fontSize: 8 } }, '•') : null));
+      })(d);
+    }
+    return h('div', { key: m, style: { background: 'var(--surface2)', borderRadius: 12, padding: 10 } },
+      h('div', { style: { fontFamily: 'Syne', fontWeight: 700, fontSize: 13, marginBottom: 6, color: m === now.getMonth() && year === now.getFullYear() ? 'var(--eng)' : 'var(--text)' } }, CAL_MONTHS[m]),
+      h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2, textAlign: 'center' } },
+        ['P', 'W', 'Ś', 'C', 'P', 'S', 'N'].map(function (x, i) { return h('div', { key: 'h' + i, style: { fontSize: 9, color: 'var(--muted)' } }, x); }), cells));
+  }
+  var upcoming = events.filter(function (ev) { return calDaysTo(ev.end || ev.date, today) >= 0; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  var shown = showAll ? upcoming : upcoming.slice(0, 6), selEvs = sel ? (byDay[sel] || []) : [];
+  var selLabel = sel ? calParse(sel).getDate() + ' ' + CAL_MONTHS_GEN[calParse(sel).getMonth()] + ' ' + calParse(sel).getFullYear() : '';
+  return h('div', { className: 'card', style: { marginBottom: 20 } },
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 } },
+      h('h3', { style: { fontFamily: 'Syne', fontSize: 18, flex: 1, margin: 0 } }, '🗓️ Kalendarz ' + year),
+      h('button', { className: 'btn btn-ghost', style: { fontSize: 16, padding: '4px 12px' }, 'aria-label': 'Poprzedni rok', onClick: function () { setYear(year - 1); setSel(null); } }, '←'),
+      year !== now.getFullYear() && h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { setYear(now.getFullYear()); } }, 'Dziś'),
+      h('button', { className: 'btn btn-ghost', style: { fontSize: 16, padding: '4px 12px' }, 'aria-label': 'Następny rok', onClick: function () { setYear(year + 1); setSel(null); } }, '→')),
+    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 10 } }, CAL_MONTHS.map(function (_, m) { return month(m); })),
+    sel && h('div', { style: { background: 'var(--surface3)', borderRadius: 12, padding: 12, marginTop: 12 } },
+      h('div', { style: { fontWeight: 700, marginBottom: 8 } }, '📌 ' + selLabel),
+      selEvs.map(function (ev) { return h('div', { key: ev.id, style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 } },
+        h('span', { style: { width: 10, height: 10, borderRadius: '50%', background: ev.color, flexShrink: 0 } }),
+        h('span', { style: { flex: 1, fontSize: 14 } }, ev.title, ev.end ? h('span', { style: { color: 'var(--muted)', fontSize: 12 } }, '  (do ' + calParse(ev.end).getDate() + ' ' + CAL_MONTHS_GEN[calParse(ev.end).getMonth()] + ')') : null),
+        h('button', { type: 'button', title: 'Usuń', onClick: function () { if (window.confirm('Usunąć „' + ev.title + '”?')) update(events.filter(function (x) { return x.id !== ev.id; })); }, style: { background: 'none', border: 'none', color: '#ef4444', fontSize: 17, cursor: 'pointer' } }, '🗑')); }),
+      h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 } },
+        h('input', { value: title, placeholder: 'Nowe wydarzenie, np. egzamin teoria', onChange: function (e) { setTitle(e.target.value); }, onKeyDown: function (e) { if (e.key === 'Enter') addEvent(); }, style: { flex: '1 1 200px', minWidth: 0 } }),
+        h('input', { type: 'date', value: endIso, min: sel, title: 'Do (opcjonalnie, dla kilku dni)', onChange: function (e) { setEndIso(e.target.value); }, style: { width: 150 } }),
+        h('button', { className: 'btn btn-primary', onClick: addEvent }, '+ Dodaj')),
+      h('div', { style: { display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' } },
+        CAL_COLORS.map(function (c) { return h('button', { key: c, type: 'button', 'aria-label': 'Kolor', onClick: function () { setColor(c); }, style: { width: 24, height: 24, borderRadius: '50%', background: c, border: color === c ? '3px solid var(--text)' : '2px solid transparent', cursor: 'pointer' } }); }),
+        h('span', { style: { fontSize: 11, color: 'var(--muted)' } }, 'pole „data” obok = ostatni dzień, jeśli wydarzenie trwa kilka dni'))),
+    h('div', { style: { marginTop: 16 } },
+      h('div', { style: { fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 8 } }, '⏳ Najbliższe wydarzenia'),
+      upcoming.length === 0 && h('div', { style: { fontSize: 13, color: 'var(--muted)' } }, 'Brak nadchodzących wydarzeń. Kliknij dzień w kalendarzu, żeby dodać.'),
+      shown.map(function (ev) {
+        var dTo = calDaysTo(ev.date, today), ongoing = dTo < 0, dt = calParse(ev.date);
+        return h('div', { key: ev.id, style: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 6, borderRadius: 12, background: 'var(--surface2)', borderLeft: '5px solid ' + ev.color, cursor: 'pointer' }, onClick: function () { setYear(dt.getFullYear()); setSel(ev.date); } },
+          h('div', { style: { flex: 1, minWidth: 0 } }, h('div', { style: { fontWeight: 700, fontSize: 14 } }, ev.title), h('div', { style: { fontSize: 12, color: 'var(--muted)' } }, dt.getDate() + ' ' + CAL_MONTHS_GEN[dt.getMonth()] + ' ' + dt.getFullYear())),
+          h('div', { style: { fontFamily: 'JetBrains Mono', fontWeight: 800, fontSize: 15, color: ongoing || dTo === 0 ? '#22c55e' : dTo <= 7 ? '#f59e0b' : 'var(--text)', whiteSpace: 'nowrap' } }, ongoing ? 'trwa' : dTo === 0 ? 'dziś' : dTo === 1 ? 'jutro' : 'za ' + calPlural(dTo)));
+      }),
+      upcoming.length > 6 && h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { setShowAll(!showAll); } }, showAll ? 'Pokaż mniej' : 'Pokaż wszystkie (' + upcoming.length + ')')));
+};
+
 // Tygodnik: tydzień wypełnia się z Dziennika, komórki można też klikać
 var Tygodnik = function Tygodnik() {
   var h = React.createElement;
@@ -17490,7 +17590,7 @@ function App() {
         chatData: state.chatData || { math: [], polish: [], english: [] },
         onUpdate: updateChatData
       })),
-      /*#__PURE__*/React.createElement('div', {style: hide('diary')}, React.createElement(DziennikDnia, null), React.createElement(Tygodnik, null), React.createElement(TygWykres, {tracker: state.tracker}), /*#__PURE__*/React.createElement(ShopView, null), React.createElement('button', {className: 'btn btn-ghost only-mobile', style: {width: '100%', marginTop: 16, padding: 14}, onClick: function () { setView('god'); window.scrollTo(0, 0); }}, '🕒 God')),
+      /*#__PURE__*/React.createElement('div', {style: hide('diary')}, React.createElement(DziennikDnia, null), React.createElement(Tygodnik, null), React.createElement(TygWykres, {tracker: state.tracker}), React.createElement(KalendarzRoczny, null), /*#__PURE__*/React.createElement(ShopView, null), React.createElement('button', {className: 'btn btn-ghost only-mobile', style: {width: '100%', marginTop: 16, padding: 14}, onClick: function () { setView('god'); window.scrollTo(0, 0); }}, '🕒 God')),
       React.createElement('div', {style: hide('ustna')}, React.createElement(OralView, {english: state.subjects.english, polish: state.subjects.polish, onUpdate: updateSubject})),
       /*#__PURE__*/React.createElement('div', {style: hide('god')}, /*#__PURE__*/React.createElement(GodView, null)),
       /*#__PURE__*/React.createElement('div', {style: hide('check')}, /*#__PURE__*/React.createElement(CheckView, null)),
