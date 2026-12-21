@@ -14565,7 +14565,7 @@ var TygWykres = function TygWykres(props) {
 };
 
 // ===== Kalendarz całoroczny z odliczaniem do wydarzeń =====
-var CAL_KEY = 'cal_events', CAL_COLORS = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7'];
+var CAL_KEY = 'cal_events', CAL_COLORS = ['#ef4444', '#f97316', '#f59e0b', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6', '#6366f1', '#a855f7', '#ec4899'];
 var CAL_MONTHS = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'];
 var CAL_MONTHS_GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
 var CAL_DEFAULTS = [
@@ -14592,7 +14592,8 @@ var KalendarzRoczny = function KalendarzRoczny() {
   var t0 = React.useState(''), title = t0[0], setTitle = t0[1];
   var n0 = React.useState(''), endIso = n0[0], setEndIso = n0[1];
   var c0 = React.useState(CAL_COLORS[0]), color = c0[0], setColor = c0[1];
-  var a0 = React.useState(false), showAll = a0[0], setShowAll = a0[1];
+  var m0 = React.useState(null), ctx = m0[0], setCtx = m0[1];
+  var lp = React.useRef({ timer: null, fired: false });
   React.useEffect(function () {
     supabase.from('diary2_cats').select('data').eq('id', 'cal_events').single().then(function (r) {
       if (r.data && Array.isArray(r.data.data)) { setEvents(r.data.data); try { localStorage.setItem(CAL_KEY, JSON.stringify(r.data.data)); } catch (e) {} }
@@ -14618,8 +14619,11 @@ var KalendarzRoczny = function KalendarzRoczny() {
     for (var d = 1; d <= dim; d++) {
       (function (d) {
         var iso = year + '-' + ('0' + (m + 1)).slice(-2) + '-' + ('0' + d).slice(-2), evs = byDay[iso] || [], isToday = iso === calIso(today), wk = ((lead + d - 1) % 7) >= 5, on = sel === iso, col = evs[0] && evs[0].color;
-        cells.push(h('button', { key: iso, type: 'button', title: evs.map(function (x) { return x.title; }).join(', '), onClick: function () { setSel(on ? null : iso); },
-          style: { aspectRatio: '1', border: on ? '2px solid var(--text)' : isToday ? '2px solid var(--eng)' : '1px solid transparent', borderRadius: 6, fontSize: 11, padding: 0, cursor: 'pointer', fontWeight: evs.length || isToday ? 800 : 500, position: 'relative',
+        cells.push(h('button', { key: iso, type: 'button', title: evs.map(function (x) { return x.title; }).join(', '), onClick: function () { if (lp.current.fired) { lp.current.fired = false; return; } setSel(on ? null : iso); },
+          onContextMenu: function (e) { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY, iso: iso }); },
+          onTouchStart: function (e) { var t = e.touches[0]; lp.current.fired = false; clearTimeout(lp.current.timer); lp.current.timer = setTimeout(function () { lp.current.fired = true; setCtx({ x: t.clientX, y: t.clientY, iso: iso }); }, 550); },
+          onTouchEnd: function () { clearTimeout(lp.current.timer); }, onTouchMove: function () { clearTimeout(lp.current.timer); },
+          style: { aspectRatio: '1', WebkitTouchCallout: 'none', userSelect: 'none', border: on ? '2px solid var(--text)' : isToday ? '2px solid var(--eng)' : '1px solid transparent', borderRadius: 6, fontSize: 11, padding: 0, cursor: 'pointer', fontWeight: evs.length || isToday ? 800 : 500, position: 'relative',
             background: col ? col : 'transparent', color: col ? '#fff' : wk ? 'var(--muted)' : 'var(--text)', opacity: !col && calParse(iso) < today ? .55 : 1 } },
           d, evs.length > 1 ? h('span', { style: { position: 'absolute', right: 1, top: 0, fontSize: 8 } }, '•') : null));
       })(d);
@@ -14630,7 +14634,7 @@ var KalendarzRoczny = function KalendarzRoczny() {
         ['P', 'W', 'Ś', 'C', 'P', 'S', 'N'].map(function (x, i) { return h('div', { key: 'h' + i, style: { fontSize: 9, color: 'var(--muted)' } }, x); }), cells));
   }
   var upcoming = events.filter(function (ev) { return calDaysTo(ev.end || ev.date, today) >= 0; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
-  var shown = showAll ? upcoming : upcoming.slice(0, 6), selEvs = sel ? (byDay[sel] || []) : [];
+  var shown = upcoming, selEvs = sel ? (byDay[sel] || []) : [];
   var selLabel = sel ? calParse(sel).getDate() + ' ' + CAL_MONTHS_GEN[calParse(sel).getMonth()] + ' ' + calParse(sel).getFullYear() : '';
   return h('div', { className: 'card', style: { marginBottom: 20 } },
     h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 } },
@@ -14639,6 +14643,12 @@ var KalendarzRoczny = function KalendarzRoczny() {
       year !== now.getFullYear() && h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { setYear(now.getFullYear()); } }, 'Dziś'),
       h('button', { className: 'btn btn-ghost', style: { fontSize: 16, padding: '4px 12px' }, 'aria-label': 'Następny rok', onClick: function () { setYear(year + 1); setSel(null); } }, '→')),
     h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 10 } }, CAL_MONTHS.map(function (_, m) { return month(m); })),
+    ctx && h('div', { style: { position: 'fixed', inset: 0, zIndex: 9998 }, onClick: function () { setCtx(null); }, onContextMenu: function (e) { e.preventDefault(); setCtx(null); } },
+      h('div', { onClick: function (e) { e.stopPropagation(); }, style: { position: 'fixed', left: Math.min(ctx.x, window.innerWidth - 250), top: Math.min(ctx.y, window.innerHeight - 40 - 44 * ((byDay[ctx.iso] || []).length + 2)), minWidth: 220, maxWidth: 'calc(100vw - 20px)', background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,.5)', padding: 6, zIndex: 9999 } },
+        h('div', { style: { fontSize: 11, color: 'var(--muted)', padding: '4px 10px' } }, calParse(ctx.iso).getDate() + ' ' + CAL_MONTHS_GEN[calParse(ctx.iso).getMonth()]),
+        (byDay[ctx.iso] || []).map(function (ev) { return h('button', { key: ev.id, type: 'button', onClick: function () { update(events.filter(function (x) { return x.id !== ev.id; })); setCtx(null); }, style: { display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', color: '#ef4444', fontSize: 14, padding: '10px', borderRadius: 8, cursor: 'pointer' } }, '🗑 Usuń: ' + ev.title); }),
+        !(byDay[ctx.iso] || []).length && h('div', { style: { fontSize: 13, color: 'var(--muted)', padding: '6px 10px' } }, 'Brak wydarzeń tego dnia'),
+        h('button', { type: 'button', onClick: function () { setSel(ctx.iso); setCtx(null); }, style: { display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', color: 'var(--text)', fontSize: 14, padding: '10px', borderRadius: 8, cursor: 'pointer' } }, '➕ Dodaj wydarzenie'))),
     sel && h('div', { style: { background: 'var(--surface3)', borderRadius: 12, padding: 12, marginTop: 12 } },
       h('div', { style: { fontWeight: 700, marginBottom: 8 } }, '📌 ' + selLabel),
       selEvs.map(function (ev) { return h('div', { key: ev.id, style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 } },
@@ -14661,7 +14671,7 @@ var KalendarzRoczny = function KalendarzRoczny() {
           h('div', { style: { flex: 1, minWidth: 0 } }, h('div', { style: { fontWeight: 700, fontSize: 14 } }, ev.title), h('div', { style: { fontSize: 12, color: 'var(--muted)' } }, dt.getDate() + ' ' + CAL_MONTHS_GEN[dt.getMonth()] + ' ' + dt.getFullYear())),
           h('div', { style: { fontFamily: 'JetBrains Mono', fontWeight: 800, fontSize: 15, color: ongoing || dTo === 0 ? '#22c55e' : dTo <= 7 ? '#f59e0b' : 'var(--text)', whiteSpace: 'nowrap' } }, ongoing ? 'trwa' : dTo === 0 ? 'dziś' : dTo === 1 ? 'jutro' : 'za ' + calPlural(dTo)));
       }),
-      upcoming.length > 6 && h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { setShowAll(!showAll); } }, showAll ? 'Pokaż mniej' : 'Pokaż wszystkie (' + upcoming.length + ')')));
+      null));
 };
 
 // Tygodnik: tydzień wypełnia się z Dziennika, komórki można też klikać
