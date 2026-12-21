@@ -14593,7 +14593,16 @@ var KalendarzRoczny = function KalendarzRoczny() {
   var n0 = React.useState(''), endIso = n0[0], setEndIso = n0[1];
   var c0 = React.useState(CAL_COLORS[0]), color = c0[0], setColor = c0[1];
   var m0 = React.useState(null), ctx = m0[0], setCtx = m0[1];
+  var ed0 = React.useState(null), editing = ed0[0], setEditing = ed0[1];
+  var mb0 = React.useState(function () { return !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches); }), mobile = mb0[0], setMobile = mb0[1];
+  var ex0 = React.useState(false), expanded = ex0[0], setExpanded = ex0[1];
+  var al0 = React.useState(false), allMonths = al0[0], setAllMonths = al0[1];
   var lp = React.useRef({ timer: null, fired: false });
+  React.useEffect(function () {
+    var mq = window.matchMedia ? window.matchMedia('(max-width: 720px)') : null; if (!mq) return;
+    var on = function () { setMobile(mq.matches); }; if (mq.addEventListener) mq.addEventListener('change', on); else mq.addListener(on);
+    return function () { if (mq.removeEventListener) mq.removeEventListener('change', on); else mq.removeListener(on); };
+  }, []);
   React.useEffect(function () {
     supabase.from('diary2_cats').select('data').eq('id', 'cal_events').single().then(function (r) {
       if (r.data && Array.isArray(r.data.data)) { setEvents(r.data.data); try { localStorage.setItem(CAL_KEY, JSON.stringify(r.data.data)); } catch (e) {} }
@@ -14601,7 +14610,6 @@ var KalendarzRoczny = function KalendarzRoczny() {
     }, function () {});
   }, []);
   function update(list) { setEvents(list); calSave(list); }
-  // mapa: dzień -> wydarzenia (także zakresy dat)
   var byDay = {};
   events.forEach(function (ev) {
     var a = calParse(ev.date), b = ev.end ? calParse(ev.end) : a;
@@ -14613,13 +14621,20 @@ var KalendarzRoczny = function KalendarzRoczny() {
     if (endIso && endIso > sel) ev.end = endIso;
     update(events.concat([ev])); setTitle(''); setEndIso('');
   }
+  function saveEdit() {
+    var t = (editing.title || '').trim(); if (!t || !editing.date) return;
+    update(events.map(function (x) { if (x.id !== editing.id) return x; var n = { id: x.id, date: editing.date, title: t, color: editing.color }; if (editing.end && editing.end > editing.date) n.end = editing.end; return n; }));
+    setEditing(null);
+  }
+  function startEdit(ev) { setEditing({ id: ev.id, title: ev.title, color: ev.color, date: ev.date, end: ev.end || '' }); setCtx(null); }
   function month(m) {
     var first = new Date(year, m, 1), lead = (first.getDay() + 6) % 7, dim = new Date(year, m + 1, 0).getDate(), cells = [];
     for (var i = 0; i < lead; i++) cells.push(h('div', { key: 'e' + i }));
     for (var d = 1; d <= dim; d++) {
       (function (d) {
         var iso = year + '-' + ('0' + (m + 1)).slice(-2) + '-' + ('0' + d).slice(-2), evs = byDay[iso] || [], isToday = iso === calIso(today), wk = ((lead + d - 1) % 7) >= 5, on = sel === iso, col = evs[0] && evs[0].color;
-        cells.push(h('button', { key: iso, type: 'button', title: evs.map(function (x) { return x.title; }).join(', '), onClick: function () { if (lp.current.fired) { lp.current.fired = false; return; } setSel(on ? null : iso); },
+        cells.push(h('button', { key: iso, type: 'button', title: evs.map(function (x) { return x.title; }).join(', '),
+          onClick: function () { if (lp.current.fired) { lp.current.fired = false; return; } setSel(on ? null : iso); },
           onContextMenu: function (e) { e.preventDefault(); setCtx({ x: e.clientX, y: e.clientY, iso: iso }); },
           onTouchStart: function (e) { var t = e.touches[0]; lp.current.fired = false; clearTimeout(lp.current.timer); lp.current.timer = setTimeout(function () { lp.current.fired = true; setCtx({ x: t.clientX, y: t.clientY, iso: iso }); }, 550); },
           onTouchEnd: function () { clearTimeout(lp.current.timer); }, onTouchMove: function () { clearTimeout(lp.current.timer); },
@@ -14634,44 +14649,69 @@ var KalendarzRoczny = function KalendarzRoczny() {
         ['P', 'W', 'Ś', 'C', 'P', 'S', 'N'].map(function (x, i) { return h('div', { key: 'h' + i, style: { fontSize: 9, color: 'var(--muted)' } }, x); }), cells));
   }
   var upcoming = events.filter(function (ev) { return calDaysTo(ev.end || ev.date, today) >= 0; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
-  var shown = upcoming, selEvs = sel ? (byDay[sel] || []) : [];
+  var selEvs = sel ? (byDay[sel] || []) : [];
   var selLabel = sel ? calParse(sel).getDate() + ' ' + CAL_MONTHS_GEN[calParse(sel).getMonth()] + ' ' + calParse(sel).getFullYear() : '';
-  return h('div', { className: 'card', style: { marginBottom: 20 } },
-    h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 } },
-      h('h3', { style: { fontFamily: 'Syne', fontSize: 18, flex: 1, margin: 0 } }, '🗓️ Kalendarz ' + year),
+  var showMonths = CAL_MONTHS.map(function (_, m) { return m; });
+  if (mobile && !allMonths) {
+    var withEv = showMonths.filter(function (m) { return events.some(function (ev) { var a = calParse(ev.date), b = ev.end ? calParse(ev.end) : a; return (a.getFullYear() === year && a.getMonth() === m) || (b.getFullYear() === year && b.getMonth() === m); }); });
+    showMonths = withEv.length ? withEv : [now.getMonth()];
+  }
+  var link = { background: 'none', border: 'none', color: 'var(--eng)', fontSize: 13, cursor: 'pointer', padding: '6px 0', fontWeight: 600 };
+  var colors = function (cur, set) { return h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } }, CAL_COLORS.map(function (c) { return h('button', { key: c, type: 'button', 'aria-label': 'Kolor', onClick: function () { set(c); }, style: { width: 24, height: 24, borderRadius: '50%', background: c, border: cur === c ? '3px solid var(--text)' : '2px solid transparent', cursor: 'pointer' } }); })); };
+  var menu = ctx && h('div', { style: { position: 'fixed', inset: 0, zIndex: 9998 }, onClick: function () { setCtx(null); }, onContextMenu: function (e) { e.preventDefault(); setCtx(null); } },
+    h('div', { onClick: function (e) { e.stopPropagation(); }, style: { position: 'fixed', left: Math.max(8, Math.min(ctx.x, window.innerWidth - 250)), top: Math.max(8, Math.min(ctx.y, window.innerHeight - 60 - 88 * (byDay[ctx.iso] || []).length)), minWidth: 220, maxWidth: 'calc(100vw - 20px)', background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,.5)', padding: 6, zIndex: 9999 } },
+      h('div', { style: { fontSize: 11, color: 'var(--muted)', padding: '4px 10px' } }, calParse(ctx.iso).getDate() + ' ' + CAL_MONTHS_GEN[calParse(ctx.iso).getMonth()]),
+      (byDay[ctx.iso] || []).map(function (ev) { return h('div', { key: ev.id },
+        h('button', { type: 'button', onClick: function () { startEdit(ev); }, style: { display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', color: 'var(--text)', fontSize: 14, padding: '10px', borderRadius: 8, cursor: 'pointer' } }, '✏️ Edytuj: ' + ev.title),
+        h('button', { type: 'button', onClick: function () { update(events.filter(function (x) { return x.id !== ev.id; })); setCtx(null); }, style: { display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', color: '#ef4444', fontSize: 14, padding: '10px', borderRadius: 8, cursor: 'pointer' } }, '🗑 Usuń: ' + ev.title)); }),
+      !(byDay[ctx.iso] || []).length && h('div', { style: { fontSize: 13, color: 'var(--muted)', padding: '6px 10px' } }, 'Brak wydarzeń tego dnia'),
+      h('button', { type: 'button', onClick: function () { setSel(ctx.iso); setCtx(null); }, style: { display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', color: 'var(--text)', fontSize: 14, padding: '10px', borderRadius: 8, cursor: 'pointer' } }, '➕ Dodaj wydarzenie')));
+  var editPanel = editing && h('div', { style: { background: 'var(--surface3)', borderRadius: 12, padding: 12, marginTop: 12, border: '1px solid var(--eng)' } },
+    h('div', { style: { fontWeight: 700, marginBottom: 8 } }, '✏️ Edytuj wydarzenie'),
+    h('input', { value: editing.title, onChange: function (e) { setEditing(Object.assign({}, editing, { title: e.target.value })); }, style: { width: '100%', boxSizing: 'border-box', marginBottom: 8 } }),
+    h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 } },
+      h('label', { style: { fontSize: 12, color: 'var(--muted)' } }, 'od ', h('input', { type: 'date', value: editing.date, onChange: function (e) { setEditing(Object.assign({}, editing, { date: e.target.value })); } })),
+      h('label', { style: { fontSize: 12, color: 'var(--muted)' } }, 'do ', h('input', { type: 'date', value: editing.end, min: editing.date, onChange: function (e) { setEditing(Object.assign({}, editing, { end: e.target.value })); } }))),
+    colors(editing.color, function (c) { setEditing(Object.assign({}, editing, { color: c })); }),
+    h('div', { style: { display: 'flex', gap: 8, marginTop: 10 } }, h('button', { className: 'btn btn-primary', onClick: saveEdit }, 'Zapisz'), h('button', { className: 'btn btn-ghost', onClick: function () { setEditing(null); } }, 'Anuluj')));
+  var addPanel = sel && !editing && h('div', { style: { background: 'var(--surface3)', borderRadius: 12, padding: 12, marginTop: 12 } },
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' } }, h('div', { style: { fontWeight: 700, flex: 1 } }, '📌 ' + selLabel), h('input', { type: 'date', value: sel, onChange: function (e) { if (e.target.value) setSel(e.target.value); }, style: { width: 150 } })),
+    selEvs.map(function (ev) { return h('div', { key: ev.id, style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 } },
+      h('span', { style: { width: 10, height: 10, borderRadius: '50%', background: ev.color, flexShrink: 0 } }),
+      h('span', { style: { flex: 1, fontSize: 14 } }, ev.title, ev.end ? h('span', { style: { color: 'var(--muted)', fontSize: 12 } }, '  (do ' + calParse(ev.end).getDate() + ' ' + CAL_MONTHS_GEN[calParse(ev.end).getMonth()] + ')') : null),
+      h('button', { type: 'button', title: 'Edytuj', onClick: function () { startEdit(ev); }, style: { background: 'none', border: 'none', fontSize: 16, cursor: 'pointer' } }, '✏️'),
+      h('button', { type: 'button', title: 'Usuń', onClick: function () { if (window.confirm('Usunąć „' + ev.title + '”?')) update(events.filter(function (x) { return x.id !== ev.id; })); }, style: { background: 'none', border: 'none', color: '#ef4444', fontSize: 17, cursor: 'pointer' } }, '🗑')); }),
+    h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 } },
+      h('input', { value: title, placeholder: 'Nowe wydarzenie, np. egzamin teoria', onChange: function (e) { setTitle(e.target.value); }, onKeyDown: function (e) { if (e.key === 'Enter') addEvent(); }, style: { flex: '1 1 200px', minWidth: 0 } }),
+      h('input', { type: 'date', value: endIso, min: sel, title: 'Do (opcjonalnie, dla kilku dni)', onChange: function (e) { setEndIso(e.target.value); }, style: { width: 150 } }),
+      h('button', { className: 'btn btn-primary', onClick: addEvent }, '+ Dodaj')),
+    h('div', { style: { marginTop: 8 } }, colors(color, setColor)),
+    h('div', { style: { fontSize: 11, color: 'var(--muted)', marginTop: 6 } }, 'Pole daty obok nazwy = ostatni dzień, jeśli wydarzenie trwa kilka dni.'));
+  var list = h('div', { key: 'list', style: { marginTop: mobile ? 0 : 16 } },
+    h('div', { style: { display: 'flex', alignItems: 'center', marginBottom: 8 } },
+      h('div', { style: { fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', flex: 1 } }, '⏳ Najbliższe wydarzenia'),
+      mobile && h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { setSel(calIso(today)); setYear(now.getFullYear()); setExpanded(true); } }, '➕ Dodaj')),
+    upcoming.length === 0 && h('div', { style: { fontSize: 13, color: 'var(--muted)' } }, 'Brak nadchodzących wydarzeń. Kliknij dzień w kalendarzu, żeby dodać.'),
+    upcoming.map(function (ev) {
+      var dTo = calDaysTo(ev.date, today), ongoing = dTo < 0, dt = calParse(ev.date);
+      return h('div', { key: ev.id, style: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 6, borderRadius: 12, background: 'var(--surface2)', borderLeft: '5px solid ' + ev.color, cursor: 'pointer' }, onClick: function () { setYear(dt.getFullYear()); setSel(ev.date); if (mobile) setExpanded(true); } },
+        h('div', { style: { flex: 1, minWidth: 0 } }, h('div', { style: { fontWeight: 700, fontSize: 14 } }, ev.title), h('div', { style: { fontSize: 12, color: 'var(--muted)' } }, dt.getDate() + ' ' + CAL_MONTHS_GEN[dt.getMonth()] + ' ' + dt.getFullYear())),
+        h('div', { style: { fontFamily: 'JetBrains Mono', fontWeight: 800, fontSize: 15, color: ongoing || dTo === 0 ? '#22c55e' : dTo <= 7 ? '#f59e0b' : 'var(--text)', whiteSpace: 'nowrap' } }, ongoing ? 'trwa' : dTo === 0 ? 'dziś' : dTo === 1 ? 'jutro' : 'za ' + calPlural(dTo)));
+    }));
+  var grid = h('div', { key: 'grid' },
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, margin: mobile ? '12px 0' : '0 0 12px' } },
+      h('h3', { style: { fontFamily: 'Syne', fontSize: mobile ? 15 : 18, flex: 1, margin: 0 } }, mobile ? '🗓️ Kalendarz ' + year : ''),
       h('button', { className: 'btn btn-ghost', style: { fontSize: 16, padding: '4px 12px' }, 'aria-label': 'Poprzedni rok', onClick: function () { setYear(year - 1); setSel(null); } }, '←'),
       year !== now.getFullYear() && h('button', { className: 'btn btn-ghost', style: { fontSize: 12 }, onClick: function () { setYear(now.getFullYear()); } }, 'Dziś'),
       h('button', { className: 'btn btn-ghost', style: { fontSize: 16, padding: '4px 12px' }, 'aria-label': 'Następny rok', onClick: function () { setYear(year + 1); setSel(null); } }, '→')),
-    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 10 } }, CAL_MONTHS.map(function (_, m) { return month(m); })),
-    ctx && h('div', { style: { position: 'fixed', inset: 0, zIndex: 9998 }, onClick: function () { setCtx(null); }, onContextMenu: function (e) { e.preventDefault(); setCtx(null); } },
-      h('div', { onClick: function (e) { e.stopPropagation(); }, style: { position: 'fixed', left: Math.min(ctx.x, window.innerWidth - 250), top: Math.min(ctx.y, window.innerHeight - 40 - 44 * ((byDay[ctx.iso] || []).length + 2)), minWidth: 220, maxWidth: 'calc(100vw - 20px)', background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,.5)', padding: 6, zIndex: 9999 } },
-        h('div', { style: { fontSize: 11, color: 'var(--muted)', padding: '4px 10px' } }, calParse(ctx.iso).getDate() + ' ' + CAL_MONTHS_GEN[calParse(ctx.iso).getMonth()]),
-        (byDay[ctx.iso] || []).map(function (ev) { return h('button', { key: ev.id, type: 'button', onClick: function () { update(events.filter(function (x) { return x.id !== ev.id; })); setCtx(null); }, style: { display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', color: '#ef4444', fontSize: 14, padding: '10px', borderRadius: 8, cursor: 'pointer' } }, '🗑 Usuń: ' + ev.title); }),
-        !(byDay[ctx.iso] || []).length && h('div', { style: { fontSize: 13, color: 'var(--muted)', padding: '6px 10px' } }, 'Brak wydarzeń tego dnia'),
-        h('button', { type: 'button', onClick: function () { setSel(ctx.iso); setCtx(null); }, style: { display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', color: 'var(--text)', fontSize: 14, padding: '10px', borderRadius: 8, cursor: 'pointer' } }, '➕ Dodaj wydarzenie'))),
-    sel && h('div', { style: { background: 'var(--surface3)', borderRadius: 12, padding: 12, marginTop: 12 } },
-      h('div', { style: { fontWeight: 700, marginBottom: 8 } }, '📌 ' + selLabel),
-      selEvs.map(function (ev) { return h('div', { key: ev.id, style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 } },
-        h('span', { style: { width: 10, height: 10, borderRadius: '50%', background: ev.color, flexShrink: 0 } }),
-        h('span', { style: { flex: 1, fontSize: 14 } }, ev.title, ev.end ? h('span', { style: { color: 'var(--muted)', fontSize: 12 } }, '  (do ' + calParse(ev.end).getDate() + ' ' + CAL_MONTHS_GEN[calParse(ev.end).getMonth()] + ')') : null),
-        h('button', { type: 'button', title: 'Usuń', onClick: function () { if (window.confirm('Usunąć „' + ev.title + '”?')) update(events.filter(function (x) { return x.id !== ev.id; })); }, style: { background: 'none', border: 'none', color: '#ef4444', fontSize: 17, cursor: 'pointer' } }, '🗑')); }),
-      h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 } },
-        h('input', { value: title, placeholder: 'Nowe wydarzenie, np. egzamin teoria', onChange: function (e) { setTitle(e.target.value); }, onKeyDown: function (e) { if (e.key === 'Enter') addEvent(); }, style: { flex: '1 1 200px', minWidth: 0 } }),
-        h('input', { type: 'date', value: endIso, min: sel, title: 'Do (opcjonalnie, dla kilku dni)', onChange: function (e) { setEndIso(e.target.value); }, style: { width: 150 } }),
-        h('button', { className: 'btn btn-primary', onClick: addEvent }, '+ Dodaj')),
-      h('div', { style: { display: 'flex', gap: 8, marginTop: 8, alignItems: 'center' } },
-        CAL_COLORS.map(function (c) { return h('button', { key: c, type: 'button', 'aria-label': 'Kolor', onClick: function () { setColor(c); }, style: { width: 24, height: 24, borderRadius: '50%', background: c, border: color === c ? '3px solid var(--text)' : '2px solid transparent', cursor: 'pointer' } }); }),
-        h('span', { style: { fontSize: 11, color: 'var(--muted)' } }, 'pole „data” obok = ostatni dzień, jeśli wydarzenie trwa kilka dni'))),
-    h('div', { style: { marginTop: 16 } },
-      h('div', { style: { fontSize: 12, color: 'var(--muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 8 } }, '⏳ Najbliższe wydarzenia'),
-      upcoming.length === 0 && h('div', { style: { fontSize: 13, color: 'var(--muted)' } }, 'Brak nadchodzących wydarzeń. Kliknij dzień w kalendarzu, żeby dodać.'),
-      shown.map(function (ev) {
-        var dTo = calDaysTo(ev.date, today), ongoing = dTo < 0, dt = calParse(ev.date);
-        return h('div', { key: ev.id, style: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 6, borderRadius: 12, background: 'var(--surface2)', borderLeft: '5px solid ' + ev.color, cursor: 'pointer' }, onClick: function () { setYear(dt.getFullYear()); setSel(ev.date); } },
-          h('div', { style: { flex: 1, minWidth: 0 } }, h('div', { style: { fontWeight: 700, fontSize: 14 } }, ev.title), h('div', { style: { fontSize: 12, color: 'var(--muted)' } }, dt.getDate() + ' ' + CAL_MONTHS_GEN[dt.getMonth()] + ' ' + dt.getFullYear())),
-          h('div', { style: { fontFamily: 'JetBrains Mono', fontWeight: 800, fontSize: 15, color: ongoing || dTo === 0 ? '#22c55e' : dTo <= 7 ? '#f59e0b' : 'var(--text)', whiteSpace: 'nowrap' } }, ongoing ? 'trwa' : dTo === 0 ? 'dziś' : dTo === 1 ? 'jutro' : 'za ' + calPlural(dTo)));
-      }),
-      null));
+    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 10 } }, showMonths.map(month)),
+    mobile && h('button', { type: 'button', style: link, onClick: function () { setAllMonths(!allMonths); } }, allMonths ? 'Pokaż tylko miesiące z wydarzeniami' : 'Pokaż wszystkie miesiące'),
+    editPanel, addPanel);
+  return h('div', { className: 'card', style: { marginBottom: 20 } },
+    !mobile && h('h3', { style: { fontFamily: 'Syne', fontSize: 18, margin: '0 0 12px' } }, '🗓️ Kalendarz ' + year),
+    mobile && h('h3', { style: { fontFamily: 'Syne', fontSize: 18, margin: '0 0 12px' } }, '🗓️ Wydarzenia'),
+    mobile ? [list, h('button', { key: 'tg', type: 'button', className: 'btn btn-ghost', style: { width: '100%', marginTop: 10 }, onClick: function () { setExpanded(!expanded); } }, expanded ? '▲ Zwiń kalendarz' : '▼ Rozwiń kalendarz'), expanded && grid] : [grid, list],
+    menu);
 };
 
 // Tygodnik: tydzień wypełnia się z Dziennika, komórki można też klikać
